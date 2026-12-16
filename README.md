@@ -8,7 +8,7 @@ yt-dlp performs the download. This project adds the menu, the defaults, the prog
 
 The cli is a native Rust binary for Windows x64 and arm64, Linux x64 and arm64 on glibc or musl, and macOS arm64. The Windows, glibc and macOS bundles carry everything: the cli, yt-dlp with its Python runtime, ffmpeg, the srt stripper and the platform converter.
 
-![ytsumrizer menu](resources/screenshot%20ytsumrizer.png)
+![ytsumrizer menu](docs/screenshot%20ytsumrizer.png)
 
 The four key rows sit above the numbered menu under the light blue clipboard line. `s` takes a stripped summary, `a` audio only, `v` video only, `0` video with sound and subtitles; each one works on the links on the clipboard.
 
@@ -148,7 +148,7 @@ GPL-3.0.txt
 
 ## Flow
 
-[![The download and subtitle path in the process flow](resources/archify%20flow%20ytsumrizer.png)](https://chezhenkie.github.io/ytsumrizer/)
+[![The download and subtitle path in the process flow](docs/archify%20flow%20ytsumrizer.png)](https://chezhenkie.github.io/ytsumrizer/)
 
 The interactive process flow is published at [chezhenkie.github.io/ytsumrizer](https://chezhenkie.github.io/ytsumrizer/). Its source is `docs/flow.workflow.json`, next to the published render.
 
@@ -177,11 +177,11 @@ The bundled yt-dlp is the official onedir build for the platform. The bundled ff
 | `README.md` | This page |
 | `install.sh` | Linux installer, served from the main branch |
 | `agent-skill/SKILL.md` | Agent skill: trigger, workflow, summary rules and hard rules |
-| `resources/` | Menu capture and process-flow image; every bundle also carries its platform converter there (on Windows x86_64, `foton-md-html-converter-x64.exe`) |
+| `resources/` | Not tracked: local converter builds for the operator; bundles assemble their own `resources/` from the pinned converter download and the two docs images |
 | `requirements.md` | What a machine needs to run a release bundle |
 | `specsheet/` | Binding specification, starting at `00-overview.md` |
 | `rust-src/` | Rust workspace, the cli and its tests |
-| `docs/` | GitHub Pages entry, the published flow and its source JSON |
+| `docs/` | GitHub Pages entry, the published flow and its source JSON, and the two images every bundle stages into its `resources/` |
 | `CHANGELOG.md` | Version history |
 | `RELEASE-NOTES.md` | Sizes and digests of the current release |
 | `LICENSE` | MIT license text shipped in every bundle |

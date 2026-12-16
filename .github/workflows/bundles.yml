@@ -52,13 +52,10 @@ name: bundles
 #           the x64 binary: no win-arm64 asset exists, and Windows 11 runs it
 #           under emulation.
 #   converter: foton-md-html-converter v1.10.2 per-platform builds, pinned
-#           below and downloaded like srtstripper. The Windows x64 build
-#           is the tracked resources/foton-md-html-converter-x64.exe
-#           (digest-asserted in the x86 windows job); every other stage
-#           deletes that tracked copy right after its wholesale
-#           resources copy and stages its own pinned build under the
-#           platform name. The linux builds are static, so they also
-#           run in the musl bundles.
+#           below and downloaded like srtstripper; every stage creates
+#           resources/, stages its own pinned build under the platform
+#           name and copies the two docs/ images beside it. The linux
+#           builds are static, so they also run in the musl bundles.
 #   innosetup: jrsoftware/issrc is-6_7_1 innosetup-6.7.1.exe, the
 #           windows setup builder, pinned below and digest-asserted in the
 #           windows job before it installs. The setup.exe it builds needs
@@ -168,6 +165,7 @@ jobs:
           Get-Pinned "$env:YTDLP_URL_BASE/yt-dlp_win.zip" payload/yt-dlp-win.zip $env:YTDLP_WIN_ZIP_SHA256
           Get-Pinned "$env:FFMPEG_SHAKA_BASE/ffmpeg-win-x64.exe" payload/ffmpeg.exe $env:FFMPEG_WINDOWS_SHA256
           Get-Pinned "$env:SRTSTRIPPER_URL_BASE/srtstripper-windows-x86_64.exe" payload/srtstripper.exe $env:SRTSTRIPPER_WINDOWS_SHA256
+          Get-Pinned "$env:MDCONVERTER_URL_BASE/foton-md-html-converter-x64.exe" payload/converter-x64.exe $env:MDCONVERTER_SHA256
           Expand-Archive -Path payload/yt-dlp-win.zip -DestinationPath payload/yt-dlp-win
           foreach ($f in @("yt-dlp.exe", "_internal")) {
             if (-not (Test-Path "payload/yt-dlp-win/$f")) { throw "yt-dlp onedir part missing: $f" }
@@ -176,13 +174,13 @@ jobs:
           if ($g2 -ne $env:GPL2_SHA256) { throw "GPL-2.0.txt digest mismatch: $g2" }
           $g3 = (Get-FileHash -Algorithm SHA256 rust-src/packaging/GPL-3.0.txt).Hash.ToLower()
           if ($g3 -ne $env:GPL3_SHA256) { throw "GPL-3.0.txt digest mismatch: $g3" }
-          $mc = (Get-FileHash -Algorithm SHA256 resources/foton-md-html-converter-x64.exe).Hash.ToLower()
-          if ($mc -ne $env:MDCONVERTER_SHA256) { throw "converter digest mismatch: $mc" }
           $stage = "dist/ytsumrizer-v$ver"
           New-Item -ItemType Directory -Force "$stage/bin" | Out-Null
           Copy-Item rust-src/target/release/ytsumrizer.exe "$stage/ytsumrizer.exe"
           Copy-Item README.md, CHANGELOG.md, LICENSE, THIRD-PARTY-NOTICES.md "$stage/"
-          Copy-Item resources "$stage/" -Recurse
+          New-Item -ItemType Directory -Force "$stage/resources" | Out-Null
+          Copy-Item "docs/screenshot ytsumrizer.png", "docs/archify flow ytsumrizer.png" "$stage/resources/"
+          Copy-Item payload/converter-x64.exe "$stage/resources/foton-md-html-converter-x64.exe"
           Copy-Item payload/yt-dlp-win/yt-dlp.exe "$stage/bin/yt-dlp.exe"
           Copy-Item payload/yt-dlp-win/_internal "$stage/bin/_internal" -Recurse
           Copy-Item payload/ffmpeg.exe "$stage/bin/ffmpeg.exe"
@@ -412,10 +410,8 @@ jobs:
           New-Item -ItemType Directory -Force "$stage/bin" | Out-Null
           Copy-Item rust-src/target/release/ytsumrizer.exe "$stage/ytsumrizer.exe"
           Copy-Item README.md, CHANGELOG.md, LICENSE, THIRD-PARTY-NOTICES.md "$stage/"
-          Copy-Item resources "$stage/" -Recurse
-          # the tracked x64 converter only rides along with the wholesale
-          # copy; this bundle stages the pinned arm64 build instead
-          Remove-Item "$stage/resources/foton-md-html-converter-x64.exe"
+          New-Item -ItemType Directory -Force "$stage/resources" | Out-Null
+          Copy-Item "docs/screenshot ytsumrizer.png", "docs/archify flow ytsumrizer.png" "$stage/resources/"
           Copy-Item payload/converter-arm64.exe "$stage/resources/foton-md-html-converter-arm64.exe"
           Copy-Item payload/yt-dlp-win-arm64/yt-dlp_arm64.exe "$stage/bin/yt-dlp.exe"
           Copy-Item payload/yt-dlp-win-arm64/_internal "$stage/bin/_internal" -Recurse
@@ -542,9 +538,8 @@ jobs:
           mkdir -p "$stage/bin"
           install -m 0755 rust-src/target/release/ytsumrizer "$stage/ytsumrizer"
           install -m 0644 README.md CHANGELOG.md LICENSE THIRD-PARTY-NOTICES.md "$stage/"
-          cp -a resources "$stage/"
-          # the tracked windows build only rides along with the wholesale copy; stage the pinned linux build instead
-          rm -f "$stage/resources/foton-md-html-converter-x64.exe"
+          mkdir -p "$stage/resources"
+          install -m 0644 "docs/screenshot ytsumrizer.png" "docs/archify flow ytsumrizer.png" "$stage/resources/"
           install -m 0755 payload/converter-linux-x64 "$stage/resources/foton-md-html-converter-linux-x64"
           install -m 0755 payload/yt-dlp-linux/yt-dlp_linux "$stage/bin/yt-dlp"
           cp -a payload/yt-dlp-linux/_internal "$stage/bin/_internal"
@@ -661,9 +656,8 @@ jobs:
           mkdir -p "$stage/bin"
           install -m 0755 rust-src/target/release/ytsumrizer "$stage/ytsumrizer"
           install -m 0644 README.md CHANGELOG.md LICENSE THIRD-PARTY-NOTICES.md "$stage/"
-          cp -a resources "$stage/"
-          # the tracked windows build only rides along with the wholesale copy; stage the pinned linux arm64 build instead
-          rm -f "$stage/resources/foton-md-html-converter-x64.exe"
+          mkdir -p "$stage/resources"
+          install -m 0644 "docs/screenshot ytsumrizer.png" "docs/archify flow ytsumrizer.png" "$stage/resources/"
           install -m 0755 payload/converter-linux-arm64 "$stage/resources/foton-md-html-converter-linux-arm64"
           install -m 0755 payload/yt-dlp-linux-arm64/yt-dlp_linux_aarch64 "$stage/bin/yt-dlp"
           cp -a payload/yt-dlp-linux-arm64/_internal "$stage/bin/_internal"
@@ -767,9 +761,8 @@ jobs:
           mkdir -p "$stage/bin"
           install -m 0755 rust-src/target/x86_64-unknown-linux-musl/release/ytsumrizer "$stage/ytsumrizer"
           install -m 0644 README.md CHANGELOG.md LICENSE THIRD-PARTY-NOTICES.md "$stage/"
-          cp -a resources "$stage/"
-          # the tracked windows build only rides along with the wholesale copy; stage the pinned static linux build instead (it runs on musl)
-          rm -f "$stage/resources/foton-md-html-converter-x64.exe"
+          mkdir -p "$stage/resources"
+          install -m 0644 "docs/screenshot ytsumrizer.png" "docs/archify flow ytsumrizer.png" "$stage/resources/"
           install -m 0755 payload/converter-linux-x64 "$stage/resources/foton-md-html-converter-linux-x64"
           install -m 0755 payload/srtstripper-musl "$stage/bin/srtstripper"
           python3 rust-src/tools/check_release_docs.py "$stage" --after rust-src/packaging/installer-after.txt
@@ -859,9 +852,8 @@ jobs:
           mkdir -p "$stage/bin"
           install -m 0755 rust-src/target/aarch64-unknown-linux-musl/release/ytsumrizer "$stage/ytsumrizer"
           install -m 0644 README.md CHANGELOG.md LICENSE THIRD-PARTY-NOTICES.md "$stage/"
-          cp -a resources "$stage/"
-          # the tracked windows build only rides along with the wholesale copy; stage the pinned static linux arm64 build instead (it runs on musl)
-          rm -f "$stage/resources/foton-md-html-converter-x64.exe"
+          mkdir -p "$stage/resources"
+          install -m 0644 "docs/screenshot ytsumrizer.png" "docs/archify flow ytsumrizer.png" "$stage/resources/"
           install -m 0755 payload/converter-linux-arm64 "$stage/resources/foton-md-html-converter-linux-arm64"
           install -m 0755 payload/srtstripper-musl "$stage/bin/srtstripper"
           python3 rust-src/tools/check_release_docs.py "$stage" --after rust-src/packaging/installer-after.txt
@@ -959,9 +951,8 @@ jobs:
           install -m 0755 rust-src/target/release/ytsumrizer "$app/ytsumrizer"
           install -m 0755 rust-src/packaging/uninstall-macos.sh "$app/uninstall-macos.sh"
           install -m 0644 README.md CHANGELOG.md LICENSE THIRD-PARTY-NOTICES.md "$app/"
-          cp -a resources "$app/"
-          # the tracked windows build only rides along with the wholesale copy; stage the pinned macos build instead
-          rm -f "$app/resources/foton-md-html-converter-x64.exe"
+          mkdir -p "$app/resources"
+          install -m 0644 "docs/screenshot ytsumrizer.png" "docs/archify flow ytsumrizer.png" "$app/resources/"
           install -m 0755 payload/converter-macos-arm64 "$app/resources/foton-md-html-converter-macos-arm64"
           install -m 0755 payload/yt-dlp-macos/yt-dlp_macos "$app/bin/yt-dlp"
           cp -a payload/yt-dlp-macos/_internal "$app/bin/_internal"
