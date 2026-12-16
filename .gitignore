@@ -9,3 +9,5 @@ __pycache__/
 .vscode/
 releases/
 agents.md
+kanban/
+resources/foton-md-html-converter*
