@@ -99,17 +99,17 @@ yt-dlp pulls ffmpeg with it).
    it (the --mdconvert mode)
    MIT License, copyright 2026 westercoder.
    https://github.com/chezhenkie/foton-md-html-converter
-   Released as v1.9.0; the pinned per-platform builds ship in resources/
+   Released as v1.10.2; the pinned per-platform builds ship in resources/
    under the platform file name:
    - foton-md-html-converter-x64.exe (windows x86_64),
-     sha256 5e1d341856dd74ded2ad7815f85a684dbbf8178f0dbde96cf7c7b977c770e416
+     sha256 68b71b7e0ad55fb66eb172627e5b6cf5bbc7660f6348fbc2cfd0b4d2b3e5a2d7
    - foton-md-html-converter-arm64.exe (windows arm64),
-     sha256 508c6069616a0698678de1b126bacee9b2656d61dc7c44dda0af2b633ba0f64a
+     sha256 cc1bbcec2e2b915669707d72add8fa407e3dc2573df5ecfff749ad915b70444e
    - foton-md-html-converter-linux-x64,
-     sha256 9d151b7f42a78c0841de762467d27e099d6d3fc143697f9e851e217747e624fa
+     sha256 916f844f388422e6746e253cf8ef54968cab2a59ef8f922010cd9a4b2f69b30b
    - foton-md-html-converter-linux-arm64,
-     sha256 d0f2a2790687ef3bbc28630eb965ec65d9998f0332c3471e653c1074460cbefe
+     sha256 4669e669c911eb331fc19d77ddb68dc2fa0a12802a04f22ec5a7e35d36e3a93a
    - foton-md-html-converter-macos-arm64,
-     sha256 1b3ca242fbd7bbd907b4d0b9773a7ce797d8dc8e490c20455fc5e5e56d08fc40
+     sha256 9d3f9f021aef2134266ee4b200fa6e9704495dbb87c34af7da0e10593fcbd62f
    The linux builds are static and also run in the musl bundles, which
    stage the same two files.

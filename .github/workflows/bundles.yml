@@ -51,7 +51,7 @@ name: bundles
 #           so no asset can move under CI. The windows arm64 bundle carries
 #           the x64 binary: no win-arm64 asset exists, and Windows 11 runs it
 #           under emulation.
-#   converter: foton-md-html-converter v1.9.0 per-platform builds, pinned
+#   converter: foton-md-html-converter v1.10.2 per-platform builds, pinned
 #           below and downloaded like srtstripper. The Windows x64 build
 #           is the tracked resources/foton-md-html-converter-x64.exe
 #           (digest-asserted in the x86 windows job); every other stage
@@ -96,12 +96,12 @@ env:
   SRTSTRIPPER_MACOS_SHA256: 7d45ac7e02ecefa9647690ec52c3ee61ab36be2c41a32b4813f03af224030781
   GPL2_SHA256: edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6
   GPL3_SHA256: 3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986
-  MDCONVERTER_SHA256: 5e1d341856dd74ded2ad7815f85a684dbbf8178f0dbde96cf7c7b977c770e416
-  MDCONVERTER_URL_BASE: https://github.com/chezhenkie/foton-md-html-converter/releases/download/v1.9.0
-  MDCONVERTER_WINDOWS_ARM64_SHA256: 508c6069616a0698678de1b126bacee9b2656d61dc7c44dda0af2b633ba0f64a
-  MDCONVERTER_LINUX_X64_SHA256: 9d151b7f42a78c0841de762467d27e099d6d3fc143697f9e851e217747e624fa
-  MDCONVERTER_LINUX_ARM64_SHA256: d0f2a2790687ef3bbc28630eb965ec65d9998f0332c3471e653c1074460cbefe
-  MDCONVERTER_MACOS_SHA256: 1b3ca242fbd7bbd907b4d0b9773a7ce797d8dc8e490c20455fc5e5e56d08fc40
+  MDCONVERTER_SHA256: 68b71b7e0ad55fb66eb172627e5b6cf5bbc7660f6348fbc2cfd0b4d2b3e5a2d7
+  MDCONVERTER_URL_BASE: https://github.com/chezhenkie/foton-md-html-converter/releases/download/v1.10.2
+  MDCONVERTER_WINDOWS_ARM64_SHA256: cc1bbcec2e2b915669707d72add8fa407e3dc2573df5ecfff749ad915b70444e
+  MDCONVERTER_LINUX_X64_SHA256: 916f844f388422e6746e253cf8ef54968cab2a59ef8f922010cd9a4b2f69b30b
+  MDCONVERTER_LINUX_ARM64_SHA256: 4669e669c911eb331fc19d77ddb68dc2fa0a12802a04f22ec5a7e35d36e3a93a
+  MDCONVERTER_MACOS_SHA256: 9d3f9f021aef2134266ee4b200fa6e9704495dbb87c34af7da0e10593fcbd62f
   INNOSETUP_URL: https://github.com/jrsoftware/issrc/releases/download/is-6_7_1/innosetup-6.7.1.exe
   INNOSETUP_SHA256: 4d11e8050b6185e0d49bd9e8cc661a7a59f44959a621d31d11033124c4e8a7b0
 
