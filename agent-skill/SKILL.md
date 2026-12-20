@@ -52,7 +52,11 @@ A video whose copied alpha file holds `no subtitles available` has no text. Repo
 
 - Write plain English for a competent colleague: short sentences, concrete verbs, real names. Cut jargon and abstract placeholders.
 - Invent no facts. Every claim in a summary comes from the stripped text or the description copy.
+- Read through caption noise such as missing punctuation or an obviously misheard word using the context and the description copy, but never guess a name, a number or a claim the text does not support.
 - Put the source at the top of every summary: the title first, then the source link lines exactly as they appear in the description copy. The title is the description copy's stem. Read the links from the description copy itself.
+- After the source block, open with one or two sentences naming the video's main topic and purpose.
+- Follow the video's own order: short headings or bullet points when a long talk has clear parts, plain paragraphs for a short video.
+- End with a closing takeaway only when the video makes one.
 - Name each markdown file from its alpha file stem with the `.md` extension, so `Some Video.en - alpha.txt` becomes `Some Video.en - alpha.md`. Save it in the placement folder.
 - Read the finished summary once more against the stripped text before saving it. Fix or cut every claim the text does not support.
 - ASCII only: straight quotes, hyphen for dash, no arrows, bullet symbols, box characters or emojis.
