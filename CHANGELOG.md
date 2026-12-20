@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.17.1
+
+### Changes
+
+#### All platforms
+
+* The bundled md converter moves to foton-md-html-converter v1.10.2 on every platform. `bundles.yml` downloads all five per-platform builds, asserts their pinned digests and stages each build under its platform name in `resources/` beside the two README images, which now ship from `docs/` in the repository; the tracked Windows x64 converter is removed. An install updated in place keeps its old `resources/` until the bundle is reinstalled over it; `--update` still does not refresh `resources/`.
+* The agent skill's summary writing rules gain four rules: read through caption noise without guessing unsupported names, numbers or claims; open with a one or two sentence overview after the source block; follow the video's own order with headings or bullets for long talks and plain paragraphs for short videos; end with a closing takeaway only when the video makes one.
+* The menu, the keys, the settings schema (18 keys), the Rust code and the packaged selftest (186 checks) are the same as v2.17.0.
+
 ## 2.17.0
 
 ### Changes
