@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.17.2
+
+### Changes
+
+#### All platforms
+
+* Concurrent instances sharing an output folder no longer delete each other's partial downloads. Each run now uses its own `<output folder>/.ytsumrizer-tmp-<pid>-<seq>` work folder and removes only that folder when it ends. The previous shared `.ytsumrizer-tmp` folder was force-removed at every run end, so a second instance's download could fail with yt-dlp's `ERROR: unable to open for writing`. Two instances downloading the same URL at the same moment still race on the final output file.
+* The menu, the keys, the settings schema (18 keys) and the packaged selftest (186 checks) are unchanged from v2.17.1.
+
 ## 2.17.1
 
 ### Changes
