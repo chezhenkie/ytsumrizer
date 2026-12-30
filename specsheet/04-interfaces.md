@@ -4,7 +4,7 @@ IF-1 CLI argv. Positional url plus one-shot overrides: -a/--audio, -f/--format (
 
 IF-2 settings.json schema. Serialized defaults, written by the product only (FR-3). Fields in the Data section.
 
-IF-3 yt-dlp subprocess. argv per FR-8 and FR-9 with "--newline" for line-pumpable progress; stdout parsed for "[download]" progress lines, "Writing video subtitles to:" language extraction, and "Destination:" lines suppressed from the live text (no title line is painted from them); stderr keeps a 6-line error tail (exec.rs). Compatibility depends on these shapes; the pinned yt-dlp source (2026.08.19) is the reference. PARSE-MISS POLICY (audit F11 softened into detection instead of a json contract):
+IF-3 yt-dlp subprocess. argv per FR-8 and FR-9 with "--newline" for line-pumpable progress; stdout parsed for "[download]" progress lines, "Writing video subtitles to:" language extraction, and "Destination:" lines suppressed from the live text (no title line is painted from them); stderr keeps a 6-line error tail (exec.rs). Compatibility depends on these shapes; the pinned yt-dlp source (2026.08.19) is the reference. PARSE-MISS POLICY:
 the stdout scraping stays, but a silent degrade becomes a spoken miss. A subtitle pass that exits 0 with no language codes read prints its verdict plus one amber note line ("yt-dlp reported success but no subtitle files were read - wording may have changed, please report"); a subtitle failure prints one short verdict line, `subtitles - could not download (video kept)`, whatever the error line said. A pass that exits nonzero after writing files is not a miss: the written codes are listed, the classified error line follows, and the files are stripped (`sub_partial_lines`); the one-line failure verdict is reserved for a failed pass that wrote nothing. Progress coloring misses nothing verifiable and
 stays silent. The full uncut error line on any failed download is unchanged. Purpose: the success note surfaces an upstream rewording the moment it happens, so the wrapper can be updated in the next pass.
 
@@ -45,6 +45,6 @@ Failure handling pattern: every detectable failure (missing binary, failed probe
 
 Only what this spec defines is implemented; code comments carry the long-form rationale where a spec-sized claim cannot (the FR-13 digest gate and the FR-13 tree swap are documented at their call sites). Every component stays in its layer (section 4).
 
-Observability is the stage line system itself: one grouped preflight line, one live progress line, one frozen verdict per run - no external logging, no collected telemetry, no crash dumps. --check is the diagnostic window (FR-15). Selftest pins the observable surfaces called out in NFR-4.
+Observability is the stage line system itself: one grouped preflight line, one live progress line, one frozen verdict per run - no external logging, no collected telemetry, no crash dumps. --check prints diagnostics (FR-15). Selftest pins the observable surfaces called out in NFR-4.
 
 Processes must start and stop cleanly and release everything they acquire (NFR-3): threads are daemon, stages join their writer thread within one tick on done() (tty.rs), temp files (tmp settings file, the update stage dir, the .new binary) are removed or replaced on every successful path and refused paths write nothing.

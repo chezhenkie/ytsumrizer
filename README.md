@@ -71,7 +71,7 @@ Unpack a tar.gz and run `./ytsumrizer`, or use the installer:
 curl -fsSL https://raw.githubusercontent.com/chezhenkie/ytsumrizer/main/install.sh | sh
 ```
 
-It fetches the newest release, checks the digest, unpacks to `~/.local/share/ytsumrizer` and links `~/.local/bin/ytsumrizer`. Nothing runs as root. `sh -s -- --version <tag>` pins a release from v2.15.0 on (older tags carry the ytdlp-cli asset names) and `sh -s -- --uninstall` removes the tree and this installation's link; a foreign link stays. On musl systems the script takes the musl bundle; `apk add yt-dlp` provides yt-dlp, ffmpeg and the JS runtime.
+It fetches the newest release, checks the digest, unpacks to `~/.local/share/ytsumrizer` and links `~/.local/bin/ytsumrizer`. Nothing runs as root. `sh -s -- --version <tag>` pins a release and `sh -s -- --uninstall` removes the tree and this installation's link; a foreign link stays. On musl systems the script takes the musl bundle; `apk add yt-dlp` provides yt-dlp, ffmpeg and the JS runtime.
 
 ### Agent skill
 
@@ -161,12 +161,12 @@ The interactive process flow is published at [chezhenkie.github.io/ytsumrizer](h
 - Subtitles are requested in the configured language. When YouTube serves another track instead, the pass tries the offered tracks and reports each try; a translated caption request can be refused with HTTP 429.
 - Merging containers and converting subtitles to srt need ffmpeg. Every Windows, Linux glibc and macOS bundle carries it.
 - The work folder is a per-run `.ytsumrizer-tmp-<pid>-<seq>` folder under the output folder. Each run removes only its own folder when it ends, so parallel runs sharing the output folder do not delete each other's partial files. A large download needs the disk space and a writable output folder.
-- The converter ships per platform in `resources/`, the static linux builds also in the musl bundles. An install whose `resources/` predates the per-platform pin reports the converter not found on Linux and macOS until the bundle is reinstalled. A Windows install from v2.16.0 carries the x64 converter, which the finder still accepts as a fallback on every platform.
+- The converter ships per platform in `resources/`, the static linux builds also in the musl bundles. An install whose `resources/` predates the per-platform pin reports the converter not found on Linux and macOS until the bundle is reinstalled. The x64 converter file is accepted as a fallback on every platform.
 - `--update` and the tree updater do not refresh `resources/`. The converter changes only when a bundle is reinstalled.
 
 ## Checksums
 
-Every release publishes the sizes and sha256 digests of its files in `RELEASE-NOTES.md`; `install.sh` and the cli updater check what they take. No release since v2.1.1 publishes a bare cli image, so the updater lifts the cli out of the platform bundle.
+Every release publishes the sizes and sha256 digests of its files in `RELEASE-NOTES.md`; `install.sh` and the cli updater check what they take. No release publishes a bare cli image, so the updater lifts the cli out of the platform bundle.
 
 The bundled yt-dlp is the official onedir build for the platform. The bundled ffmpeg is the pinned shaka-project/static-ffmpeg-binaries build for the platform; `THIRD-PARTY-NOTICES.md` in each bundle names the exact asset and digest. The musl bundles ship neither.
 
@@ -186,7 +186,7 @@ The bundled yt-dlp is the official onedir build for the platform. The bundled ff
 | `RELEASE-NOTES.md` | Sizes and digests of the current release |
 | `LICENSE` | MIT license text shipped in every bundle |
 | `THIRD-PARTY-NOTICES.md` | Bundle licensing and payload pins |
-| `audit/` | The two closed audit records under `audit/records/` |
+| `audit/` | The two audit records under `audit/records/` |
 | `.github/workflows/` | CI and bundle assembly |
 
 ## Build
