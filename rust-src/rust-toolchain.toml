@@ -1,5 +1,5 @@
-# One pinned toolchain for local builds and CI.
+# One toolchain channel for local builds and CI.
 # Local rustup resolves this channel; CI installs it too.
 [toolchain]
-channel = "1.98.0"
+channel = "stable"
 components = ["rustfmt", "clippy"]

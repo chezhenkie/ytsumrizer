@@ -197,7 +197,7 @@ From `rust-src/`:
 cargo build --release -p ytsumrizer
 ```
 
-The binary lands at `target/release/ytsumrizer` (`ytsumrizer.exe` on Windows), and `rust-toolchain.toml` pins the toolchain. A locally built binary looks for yt-dlp and ffmpeg in `bin/` beside itself, then on PATH.
+The binary lands at `target/release/ytsumrizer` (`ytsumrizer.exe` on Windows), and `rust-toolchain.toml` sets the toolchain channel. A locally built binary looks for yt-dlp and ffmpeg in `bin/` beside itself, then on PATH.
 
 ## Check
 
