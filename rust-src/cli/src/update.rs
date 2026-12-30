@@ -771,7 +771,7 @@ fn swap_payload_with(
 ///
 /// PORT NOTE (native, from FR-13): the digest gate, the `--selftest`
 /// probe, the rename-then-place install and the human release page are
-/// the native contract decided on 2026-10-14; every other line and gate
+/// the native contract; every other line and gate
 /// is python's. The two native refusal lines print only when forced,
 /// like python's.
 pub fn auto_update_check(s: &mut Obj, force: bool, ctx: &mut UpdateCtx) -> Result<bool, UpdErr> {

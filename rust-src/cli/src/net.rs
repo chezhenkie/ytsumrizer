@@ -30,7 +30,7 @@ pub const USER_AGENT: &str = "ytsumrizer";
 /// `DL_TIMEOUT`: the binary-download ceiling, 30 minutes.
 pub const DL_TIMEOUT: u64 = 1800;
 /// `CHECK_TIMEOUT`: the non-forced auto-update check (audit F3, owner
-/// pinned 2026-10-14 - a black-holed network must not stall the first
+/// pinned - a black-holed network must not stall the first
 /// keystroke).
 pub const CHECK_TIMEOUT: u64 = 6;
 /// `http_text`'s own default: the forced text fetches.
@@ -721,7 +721,7 @@ mod tests {
     ///
     ///     cargo test -p ytsumrizer --lib -- --ignored timeout_ceiling
     ///
-    /// Measured 2026-10-15 on the WSL dev box: 6.01 s, `timeout: global`.
+    /// Measured: 6.01 s, `timeout: global`.
     /// CPython's `urlopen(timeout=6)` against the same address measured
     /// 6.01 s (`URLError`) the same day, so the value - not the mechanism
     /// - is the parity.

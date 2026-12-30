@@ -278,7 +278,7 @@ fn run_quick(
     let mut rt = exec::RunRt::real();
     let rc = exec::do_download(settings, url, &mut ctx, &mut rt);
     // python's `sys.exit(rc)`: -1 lands as 255 on posix and 0xFFFFFFFF
-    // on windows (measured 2026-10-15)
+    // on windows (measured)
     std::process::exit(rc);
 }
 

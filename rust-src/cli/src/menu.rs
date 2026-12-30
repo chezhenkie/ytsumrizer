@@ -864,7 +864,7 @@ pub fn act(
             config::set(s, "auto_update", Value::Bool(new_value));
             // no save here (audit F8): main_menu saves after act returns,
             // so every action has exactly one save site
-            // owner call 2026-10-17i: the off notice says what off means
+            // the off notice says what off means
             let tail = if new_value {
                 "checked once a day at start"
             } else {

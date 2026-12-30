@@ -641,7 +641,7 @@ fn eq() -> Vec<Vec<(String, u8)>> {
         for p in 0..6i64 {
             // python round() is banker's rounding and f64::round is half
             // away from zero; the reference's closest value to any .5
-            // boundary is 2.2e-3 away (scratch probe 2026-10-14), so the
+            // boundary is 2.2e-3 away (scratch probe), so the
             // two can never disagree here.
             let raw = 4.0 + 3.6 * (t as f64 * 0.8 + p as f64 * 1.25).sin();
             let lvl = raw.round() as i64;
@@ -872,7 +872,7 @@ mod tests {
     }
 
     /// The rendered strings for the sample bodies recorded from the
-    /// reference via a scratch probe on 2026-10-14; the numbers print
+    /// reference via a scratch probe; the numbers print
     /// whole (USE_COLOR is irrelevant: this function emits codes
     /// unconditionally).
     #[test]

@@ -12,8 +12,8 @@ Modes:
     --check   re-walk the reference and compare against the committed table
               and the pinned digest; exits nonzero on any mismatch
 
-The pin was recorded 2026-10-14 on CPython 3.14.6 (windows) and 3.14.4
-(wsl), both `unicodedata` 16.0.0, with identical bytes. The reference for
+The pin was recorded on CPython 3.14.6 (windows) and 3.14.4, both
+`unicodedata` 16.0.0, with identical bytes. The reference for
 the differential harness is CPython 3.14.x; CI pins python 3.14, so a
 newer interpreter with a newer Unicode database fails --check loudly
 instead of silently regenerating the table.

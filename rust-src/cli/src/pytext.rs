@@ -21,7 +21,7 @@ pub fn py_printable(c: char) -> bool {
 /// the text carries a single quote and no double quote), the special
 /// spellings for tab/newline/CR, then the non-printable escapes
 /// (`\xNN`/`\uNNNN`/`\UNNNNNNNN`, lowercase hex). Escape predicates
-/// pinned against CPython 3.14.6 and 3.14.4 probes (2026-10-15).
+/// pinned against CPython 3.14.6 and 3.14.4 probes.
 pub fn py_repr_str(text: &str) -> String {
     let quote = if text.contains('\'') && !text.contains('"') {
         '"'
@@ -132,7 +132,7 @@ mod tests {
         assert_eq!(py_splitlines_first(""), "");
     }
 
-    /// Pins from CPython 3.14.6 repr() probes (2026-10-15); the same
+    /// Pins from CPython 3.14.6 repr() probes; the same
     /// matrix was re-run on 3.14.4 with identical output.
     #[test]
     fn py_repr_str_matches_cpython() {
@@ -161,7 +161,7 @@ mod tests {
 
     #[test]
     fn py_printable_spot_pins() {
-        // reference edges, probed 2026-10-15
+        // reference edges, probed
         assert!(py_printable(' '));
         assert!(py_printable('~'));
         assert!(!py_printable('\u{1f}')); // below space is not printable

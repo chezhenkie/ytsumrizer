@@ -162,7 +162,7 @@ pub fn drop_temp_dir(saved: &Obj, auto: Option<&str>, root: &str) {
     }
 }
 
-/// Native-only (FR-11 amendment, owner-decided 2026-10-16c): the work
+/// Native-only (FR-11 amendment): the work
 /// folder never survives a run - every ending removes it with whatever
 /// it holds. Python's `drop_temp_dir` keeps a non-empty folder for
 /// resume; the native rule is unconditional (nothing of value survives,
@@ -2463,7 +2463,7 @@ mod tests {
 
     #[test]
     fn drop_temp_dir_force_removes_a_work_folder_with_contents() {
-        // FR-11 amendment 2026-10-16c: every native run end removes the
+        // FR-11 amendment: every native run end removes the
         // work folder with whatever it holds
         let dir = scratch("forcedrop");
         let out = dir.join("out");

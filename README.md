@@ -177,7 +177,7 @@ The bundled yt-dlp is the official onedir build for the platform. The bundled ff
 | `README.md` | This page |
 | `install.sh` | Linux installer, served from the main branch |
 | `agent-skill/SKILL.md` | Agent skill: trigger, workflow, summary rules and hard rules |
-| `resources/` | Not tracked: local converter builds for the operator; bundles assemble their own `resources/` from the pinned converter download and the two docs images |
+| `resources/` | Not tracked: local converter builds; bundles assemble their own `resources/` from the pinned converter download and the two docs images |
 | `requirements.md` | What a machine needs to run a release bundle |
 | `specsheet/` | Binding specification, starting at `00-overview.md` |
 | `rust-src/` | Rust workspace, the cli and its tests |

@@ -787,7 +787,7 @@ mod tests {
         }
     }
 
-    /// Pins recorded from CPython 3.14.6 repr() on 2026-10-14.
+    /// Pins recorded from CPython 3.14.6 repr().
     #[test]
     fn py_float_repr_matches_cpython() {
         for (x, expect) in [
@@ -836,7 +836,7 @@ mod tests {
 
     #[test]
     fn py_str_renders_containers_like_cpython() {
-        // pins from the CPython 3.14.6 probe (2026-10-15)
+        // pins from the CPython 3.14.6 probe
         let e = |items: Vec<Value>| Value::Arr(items);
         assert_eq!(py_str(&e(vec![Value::Str("en".into())])), "['en']");
         assert_eq!(py_str(&e(vec![Value::Str("a b".into())])), "['a b']");

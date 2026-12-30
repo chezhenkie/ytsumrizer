@@ -537,7 +537,7 @@ mod tests {
         assert!(sub_lang_lines(24).iter().all(|l| l.chars().count() <= 24));
     }
 
-    /// Strings recorded from the reference (scratch probe, 2026-10-14).
+    /// Strings recorded from the reference (scratch probe).
     #[test]
     fn batch_row_matches_the_reference_strings() {
         assert_eq!(
@@ -575,7 +575,7 @@ mod tests {
     }
 
     /// Rows recorded from the reference's pick_list with a stubbed
-    /// read_esc, colored and plain (scratch probe, 2026-10-14).
+    /// read_esc, colored and plain (scratch probe).
     #[test]
     fn pick_rows_match_the_reference_strings() {
         assert_eq!(

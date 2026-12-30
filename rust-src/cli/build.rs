@@ -12,7 +12,7 @@ fn main() {
         let mut res = winresource::WindowsResource::new();
         // the Explorer/task-manager "file description" stays a bare
         // name: the long descriptive text propagates into places with
-        // no room for it (owner call 2026-10-17g)
+        // no room for it
         res.set("FileDescription", "ytsumrizer");
         res.set("ProductName", "ytsumrizer");
         res.set("CompanyName", "chezhenkie");

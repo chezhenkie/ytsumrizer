@@ -1,4 +1,4 @@
-//! The run seam (split out of exec.rs 2026-10-16, size pass): the
+//! The run seam (split out of exec.rs, size pass): the
 //! injectable `RunRt` surface the differential harness scripts whole
 //! runs through, and the real implementation behind it - the spawn with
 //! piped stdio, the raw KeyWatch escape reader, the kill tree, and the

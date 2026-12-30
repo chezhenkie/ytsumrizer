@@ -45,6 +45,6 @@ Failure handling pattern: every detectable failure (missing binary, failed probe
 
 Only what this spec defines is implemented; code comments carry the long-form rationale where a spec-sized claim cannot (the FR-13 digest gate and the FR-13 tree swap are documented at their call sites). Every component stays in its layer (section 4).
 
-Observability is the stage line system itself: one grouped preflight line, one live progress line, one frozen verdict per run - no external logging, no collected telemetry, no crash dumps. --check is the operator's window (FR-15). Selftest pins the observable surfaces called out in NFR-4.
+Observability is the stage line system itself: one grouped preflight line, one live progress line, one frozen verdict per run - no external logging, no collected telemetry, no crash dumps. --check is the diagnostic window (FR-15). Selftest pins the observable surfaces called out in NFR-4.
 
 Processes must start and stop cleanly and release everything they acquire (NFR-3): threads are daemon, stages join their writer thread within one tick on done() (tty.rs), temp files (tmp settings file, the update stage dir, the .new binary) are removed or replaced on every successful path and refused paths write nothing.

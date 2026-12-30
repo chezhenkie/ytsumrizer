@@ -13,7 +13,7 @@
 //! the json float spellings (`NaN`, `Infinity`, `-Infinity` for non-finite
 //! values; `repr` semantics through `py_float_repr` for finite ones).
 //!
-//! Pins recorded 2026-10-14 from CPython 3.14.4 (the pinned reference; probe
+//! Pins recorded from CPython 3.14.4 (the pinned reference; probe
 //! output `.scratch-rust-p3-01/pins.txt`, deleted after use).
 
 use crate::config::{Obj, Value, py_float_repr, set};
@@ -514,7 +514,7 @@ mod tests {
             .collect()
     }
 
-    // Parse pins recorded 2026-10-14 from CPython 3.14.4
+    // Parse pins recorded from CPython 3.14.4
     // (json.loads answers, .scratch-rust-p3-01/pins.txt).
     #[test]
     fn parser_int_float_grammar() {
@@ -642,7 +642,7 @@ mod tests {
         assert_eq!(got, "x\u{e9}\n".repeat(20_000));
     }
 
-    // Render pins recorded 2026-10-14 from CPython 3.14.4:
+    // Render pins recorded from CPython 3.14.4:
     //   json.dumps(value, indent=2, sort_keys=True)
     #[test]
     fn render_pins_small() {

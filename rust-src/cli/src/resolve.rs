@@ -1335,7 +1335,7 @@ fn read_probe_capped<R: std::io::Read>(mut reader: R) -> Vec<u8> {
 /// One `subprocess.run([binary, flag], capture_output=True, text=True,
 /// timeout=60)`; a timeout kills the whole child tree and lands in the
 /// `error:` shape branch like python's `TimeoutExpired`. The tree kill
-/// is the OQ-P1 hardening (2026-10-17): python's run() timeout kills
+/// is the OQ-P1 hardening: python's run() timeout kills
 /// only the direct child, which for a PyInstaller yt-dlp would orphan
 /// the python grandchild holding the exe lock (recorded deviation).
 pub fn spawn_version_probe(binary: &str, flag: &str) -> Result<SpawnOutcome, String> {
@@ -1566,7 +1566,7 @@ mod tests {
 
     #[test]
     fn path_render_spot_pins() {
-        // pinned against the probed reference matrices (2026-10-15)
+        // pinned against the probed reference matrices
         #[cfg(windows)]
         {
             assert_eq!(path_render("//x"), "\\\\x");
@@ -1739,7 +1739,7 @@ mod tests {
 
     #[test]
     fn expandvars_nt_flavor_matches_the_probed_matrix() {
-        // the windows rows, runnable on every os (probed 2026-10-15)
+        // the windows rows, runnable on every os (probed)
         let e = env(&[("A", "1"), ("B", "two words"), ("EMPTY", ""), ("AB", "ab")]);
         let rows: &[(&str, &str)] = &[
             ("$A", "1"),
@@ -2178,7 +2178,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// OQ-P1 hardening (2026-10-17): a probe timeout must take the whole
+    /// OQ-P1 hardening: a probe timeout must take the whole
     /// tree. The shim forks a sleepy grandchild (its pid goes to a file)
     /// and hangs; after the timeout both the shim and the grandchild
     /// must be gone - the old `child.kill()` left the grandchild alive.

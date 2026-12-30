@@ -5,7 +5,7 @@
 //! Algorithm and seeding follow the canonical minimal edition,
 //! `pcg_basic.c` from github.com/imneme/pcg-c-basic; the known-answer
 //! values in the tests come from compiling that source and running it
-//! (seed 42, seq 54) on 2026-10-14, so they are the reference's own
+//! (seed 42, seq 54), so they are the reference's own
 //! output, not this port's.
 
 pub struct Pcg32 {
@@ -65,7 +65,7 @@ mod tests {
     use super::*;
 
     /// Reference output of the compiled upstream pcg-c-basic, seed 42,
-    /// seq 54, run 2026-10-14: eight raw draws, then twelve `bounded(8)`
+    /// seq 54: eight raw draws, then twelve `bounded(8)`
     /// draws, then sixteen `bounded(2)` draws, in that call order.
     #[test]
     fn matches_reference_vectors() {

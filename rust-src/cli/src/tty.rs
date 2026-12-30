@@ -14,7 +14,7 @@
 //!
 //! Byte fidelity that the seams keep: the production `Out` reproduces
 //! python's text-mode newline translation (windows non-console stdout
-//! translates `\n` to `\r\n` - measured 2026-10-15; a windows console
+//! translates `\n` to `\r\n` - measured; a windows console
 //! takes UTF-16 through WriteConsoleW); recording sinks carry raw LF
 //! and no translation, which is what io.StringIO does in the harness.
 
@@ -477,7 +477,7 @@ impl LineEdit {
 // ------------------------------------------------------------ read_esc
 
 /// The piped byte source. Universal newlines exactly as python's text
-/// stdin (newline=None) delivers them, measured 2026-10-15: `\r\n` and
+/// stdin (newline=None) delivers them, measured: `\r\n` and
 /// lone `\n` end a line immediately; a lone `\r` needs the next byte
 /// (or EOF) to decide, so `abc\r` on an open pipe blocks; a partial
 /// last line is returned and the *next* read is EOF. Bytes decode as
@@ -779,7 +779,7 @@ impl Drop for RawMode {
 
 /// The main read of the raw loop. python reads characters through
 /// `sys.stdin.read(1)` - a buffered text reader - and the buffering is
-/// observable: measured 2026-10-15 under a pty, a burst like ESC [ A is
+/// observable: measured under a pty, a burst like ESC [ A is
 /// drained into that reader by the first read, so `_esc_more` (which
 /// reads the fd directly) sees nothing and the sequence degrades to
 /// escape plus literal "[A"; a UTF-8 character split across writes

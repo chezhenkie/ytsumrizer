@@ -172,7 +172,7 @@ mod tests {
     use super::*;
 
     /// FIPS 180-4 / NIST example vectors, cross-checked against CPython
-    /// 3.14.6 `hashlib` on 2026-10-14 (both agree; the literals below are
+    /// 3.14.6 `hashlib` (both agree; the literals below are
     /// the published FIPS values).
     fn fips_vectors() -> Vec<(Vec<u8>, &'static str)> {
         vec![
@@ -206,8 +206,8 @@ mod tests {
         }
     }
 
-    /// Block-boundary digests recorded from CPython 3.14.6 hashlib on
-    /// 2026-10-14, so the padding path is pinned absolutely, not only
+    /// Block-boundary digests recorded from CPython 3.14.6 hashlib,
+    /// so the padding path is pinned absolutely, not only
     /// against itself.
     #[test]
     fn matches_python_at_block_boundaries() {

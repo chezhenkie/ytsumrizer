@@ -5,7 +5,7 @@
 //! identical in both implementations.
 //!
 //! Every rule here is a port of CPython 3.14 `argparse` (verbs taken from
-//! the stdlib source and from probes on 2026-10-15): the token
+//! the stdlib source and from probes): the token
 //! classification (exact, `=`, unambiguous abbreviation, short clusters,
 //! unknown option-like -> extras, negative numbers and tokens with a
 //! space -> positional), the pattern interleave for one `nargs="?"`
@@ -353,7 +353,7 @@ fn action_name(def: &OptionDef) -> String {
 
 fn invalid_choice(def: &OptionDef, value: &str) -> String {
     // the pinned 3.14.4 reference renders the choices with str(); 3.14.6
-    // switched to repr (measured 2026-10-15) - the port follows the
+    // switched to repr (measured) - the port follows the
     // pinned reference and CI pins 3.14.4
     let choices: Vec<&str> = def.choices.unwrap_or(&[]).to_vec();
     format!(
