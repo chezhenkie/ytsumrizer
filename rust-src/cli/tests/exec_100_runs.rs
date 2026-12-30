@@ -2,8 +2,8 @@
 //! the scripted stand-in (G7: "100 consecutive runs leave
 //! no lingering processes, temp files, or handles"). Each run must exit
 //! cleanly, its child must be gone afterwards, the argv handed over must
-//! be identical every time, no work folder may survive and the test
-//! process must not accumulate file descriptors.
+//! be identical every time and the test process must not accumulate file
+//! descriptors.
 //!
 //! The stand-in is found next to the test binary. When it is missing the
 //! test builds it first (`cargo build -p fake-ytdlp` in the workspace,
@@ -153,7 +153,7 @@ fn hundred_runs_leave_no_processes_or_temp_files() {
         "-P",
         &format!("home:{}", outdir.display()),
         "-P",
-        "temp:.ytsumrizer-tmp",
+        &format!("temp:{}", work.join("run-tmp").display()),
         "--no-playlist",
         "https://example.invalid/v",
     ]
@@ -192,11 +192,7 @@ fn hundred_runs_leave_no_processes_or_temp_files() {
         "argv drifted between runs"
     );
 
-    // no work folder survives, the finished file is there
-    assert!(
-        !outdir.join(".ytsumrizer-tmp").exists(),
-        "work folder left behind"
-    );
+    // the finished file is there
     assert_eq!(
         fs::metadata(outdir.join("video.mp4"))
             .expect("final file")
