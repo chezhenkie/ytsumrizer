@@ -13,6 +13,7 @@ use crate::pytext::{py_repr_str, py_rstrip, py_split_ws, py_strip};
 use crate::resolve::{self, ShapeKind};
 use crate::term::{self, A_AMBER, FRAME_WIDTH, ascii_safe, c, cut_to_width, dwidth};
 use crate::tty::{self, Out, ReadOutcome, Reader, SharedSink, Stage};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -142,35 +143,33 @@ pub(crate) fn requested_codes(langs: &str) -> Vec<String> {
 
 // ------------------------------------------------- download support
 
-/// `temp_dir(s)`: the work folder for yt-dlp intermediates, inside the
-/// output folder (FR-8: per-chunk fragments, `.part` files, `.ytdl`
-/// resume markers and pre-merge files all land here).
-pub fn temp_dir(saved: &Obj, auto: Option<&str>, root: &str) -> Result<String, ShapeKind> {
-    Ok(resolve::py_path_join(
-        &resolve::resolve_outdir(saved, auto, root)?,
-        resolve::TEMP_DIR_NAME,
-    ))
+/// `run_work_dir(s)`: the work folder for one run's yt-dlp intermediates,
+/// inside the output folder (FR-8: per-chunk fragments, `.part` files,
+/// `.ytdl` resume markers and pre-merge files all land here). The name
+/// carries this process id and a per-process run counter, so concurrent
+/// instances sharing an output folder - and consecutive runs in one
+/// process - never share a work folder: one run's cleanup cannot touch
+/// another run's intermediates.
+pub fn run_work_dir(saved: &Obj, auto: Option<&str>, root: &str) -> Result<String, ShapeKind> {
+    let outdir = resolve::resolve_outdir(saved, auto, root)?;
+    Ok(work_dir_in(&outdir))
 }
 
-/// `drop_temp_dir(s)`: remove the work folder when it ends empty; a
-/// failed run keeps its partials there for resume (FR-11). The native
-/// run ends no longer use this shape - see `drop_temp_dir_force` - but
-/// the function keeps python's semantics for its selftest checks.
-pub fn drop_temp_dir(saved: &Obj, auto: Option<&str>, root: &str) {
-    if let Ok(dir) = temp_dir(saved, auto, root) {
-        let _ = std::fs::remove_dir(dir);
-    }
+/// The per-run work-folder path inside `outdir`.
+fn work_dir_in(outdir: &str) -> String {
+    static RUN_SEQ: AtomicU64 = AtomicU64::new(0);
+    let seq = RUN_SEQ.fetch_add(1, Ordering::Relaxed);
+    resolve::py_path_join(
+        outdir,
+        &format!("{}-{}-{}", resolve::TEMP_DIR_NAME, std::process::id(), seq),
+    )
 }
 
-/// Native-only (FR-11 amendment): the work
-/// folder never survives a run - every ending removes it with whatever
-/// it holds. Python's `drop_temp_dir` keeps a non-empty folder for
-/// resume; the native rule is unconditional (nothing of value survives,
-/// so the 429-subtitle keep-for-retry across runs does not apply).
-pub fn drop_temp_dir_force(saved: &Obj, auto: Option<&str>, root: &str) {
-    if let Ok(dir) = temp_dir(saved, auto, root) {
-        pyfs::rmtree_quiet(&dir);
-    }
+/// Remove one run's work folder with whatever it holds (FR-11): every
+/// native run end removes its own work folder - success, failure, escape
+/// and Ctrl+C included - and never touches another run's folder.
+pub fn drop_work_dir(dir: &str) {
+    pyfs::rmtree_quiet(dir);
 }
 
 /// `newest_since(folder, since, slack)`: newest file with an mtime at or
@@ -226,15 +225,12 @@ fn now_secs() -> f64 {
         .unwrap_or(0.0)
 }
 
-/// Escape-stop cleanup: fresh partials out of the work folder, then the
-/// folder itself gone (FR-11). Returns the verdict tail, empty when no
-/// partial file was removed.
-fn stop_cleanup(s: &Obj, auto: Option<&str>, root: &str, since: f64) -> String {
-    let removed = match temp_dir(s, auto, root) {
-        Ok(dir) => clean_partials(&dir, since, 5.0),
-        Err(_) => Vec::new(),
-    };
-    drop_temp_dir_force(s, auto, root);
+/// Escape-stop cleanup: fresh partials out of this run's work folder,
+/// then the folder itself gone (FR-11). Returns the verdict tail, empty
+/// when no partial file was removed.
+fn stop_cleanup(work_dir: &str, since: f64) -> String {
+    let removed = clean_partials(work_dir, since, 5.0);
+    drop_work_dir(work_dir);
     if removed.is_empty() {
         String::new()
     } else {
@@ -873,6 +869,7 @@ fn retry_offered_tracks(
     label: &str,
     langs_text: &str,
     outdir: &str,
+    work_dir: &str,
     before: &srtstripper::SubSnapshot,
     rc_in: i64,
     err_in: String,
@@ -940,6 +937,7 @@ fn retry_offered_tracks(
             ffdir,
             ctx.root,
             ctx.auto,
+            work_dir,
             description,
             &mut has_node,
         ) {
@@ -996,11 +994,14 @@ fn print_out(sink: &SharedSink, text: &str) {
     tty::emit_line(sink, text);
 }
 
-/// A settings-shape refusal is a run end like every other: the work
-/// folder is removed before the refusal is printed (P30), so no
-/// temp intermediates survive any ending.
-fn shape_abort(shape: ShapeKind, s: &Obj, auto: Option<&str>, root: &str) -> i32 {
-    drop_temp_dir_force(s, auto, root);
+/// A settings-shape refusal is a run end like every other: the run's
+/// own work folder is removed before the refusal is printed (P30), so no
+/// temp intermediates survive any ending. None when no run folder was
+/// allocated yet (preflight, convertok).
+fn shape_abort(shape: ShapeKind, work_dir: Option<&str>) -> i32 {
+    if let Some(dir) = work_dir {
+        drop_work_dir(dir);
+    }
     tty::write_stderr(&format!(
         "ytsumrizer: settings value refused with python shape {}\n",
         shape.token()
@@ -1027,7 +1028,7 @@ fn preflight(s: &Obj, ctx: &mut DownloadCtx, kind: &str) -> Result<(String, Opti
             );
             return Err(2);
         }
-        Err(shape) => return Err(shape_abort(shape, s, ctx.auto, ctx.root)),
+        Err(shape) => return Err(shape_abort(shape, None)),
     };
 
     // sub-second preflight checks share one grouped stage line
@@ -1042,7 +1043,7 @@ fn preflight(s: &Obj, ctx: &mut DownloadCtx, kind: &str) -> Result<(String, Opti
         Ok(dir) => dir,
         Err(shape) => {
             st.done(None);
-            return Err(shape_abort(shape, s, ctx.auto, ctx.root));
+            return Err(shape_abort(shape, None));
         }
     };
     if vrc != 0 || ver.is_empty() {
@@ -1136,19 +1137,33 @@ pub fn do_download(s: &Obj, url: &str, ctx: &mut DownloadCtx, rt: &mut RunRt) ->
         Err(rc) => return rc,
     };
 
+    // FR-11: this run's own work folder; cleanup removes only this path
+    let work_dir = match run_work_dir(s, ctx.auto, ctx.root) {
+        Ok(dir) => dir,
+        Err(shape) => return shape_abort(shape, None),
+    };
+
     // node goes through the injected which seam like every other
     // binary lookup (audit perf 6): one memoized PATH scan per session,
     // and the lazy call keeps the invariant that node is queried only
     // after output_args succeeded
     let which = &mut *ctx.which;
     let mut has_node = || which("node").is_some();
-    let opts = match args::build_args(s, url, ffdir.as_deref(), ctx.root, ctx.auto, &mut has_node) {
+    let opts = match args::build_args(
+        s,
+        url,
+        ffdir.as_deref(),
+        ctx.root,
+        ctx.auto,
+        &work_dir,
+        &mut has_node,
+    ) {
         Ok(opts) => opts,
-        Err(shape) => return shape_abort(shape, s, ctx.auto, ctx.root),
+        Err(shape) => return shape_abort(shape, Some(&work_dir)),
     };
     let outdir = match resolve::resolve_outdir(s, ctx.auto, ctx.root) {
         Ok(dir) => dir,
-        Err(shape) => return shape_abort(shape, s, ctx.auto, ctx.root),
+        Err(shape) => return shape_abort(shape, Some(&work_dir)),
     };
 
     // FR-9: the subtitle pass runs before the media pass, so the subtitle
@@ -1174,13 +1189,14 @@ pub fn do_download(s: &Obj, url: &str, ctx: &mut DownloadCtx, rt: &mut RunRt) ->
             ffdir.as_deref(),
             ctx.root,
             ctx.auto,
+            &work_dir,
             false,
             &mut has_node,
         ) {
             Ok(opts) => opts,
             Err(shape) => {
                 st2.done(None);
-                return shape_abort(shape, s, ctx.auto, ctx.root);
+                return shape_abort(shape, Some(&work_dir));
             }
         };
         let sub_started = now_secs();
@@ -1188,12 +1204,12 @@ pub fn do_download(s: &Obj, url: &str, ctx: &mut DownloadCtx, rt: &mut RunRt) ->
         let (mut rc2, stopped2, mut err2, mut codes) =
             run_download(&binary, &sub_opts, Some(&st2), ctx.use_color, rt);
         if stopped2 {
-            let tail = stop_cleanup(s, ctx.auto, ctx.root, sub_started);
+            let tail = stop_cleanup(&work_dir, sub_started);
             st2.done(Some(&format!("subtitles - stopped by escape{tail}")));
             return 130;
         }
         if rc2 == -1 {
-            let tail = stop_cleanup(s, ctx.auto, ctx.root, sub_started);
+            let tail = stop_cleanup(&work_dir, sub_started);
             st2.done(Some(&format!("subtitles - cancelled{tail}")));
             return -1;
         }
@@ -1214,6 +1230,7 @@ pub fn do_download(s: &Obj, url: &str, ctx: &mut DownloadCtx, rt: &mut RunRt) ->
                 "",
                 &langs_text,
                 &outdir,
+                &work_dir,
                 &sub_before,
                 rc2,
                 err2,
@@ -1221,7 +1238,7 @@ pub fn do_download(s: &Obj, url: &str, ctx: &mut DownloadCtx, rt: &mut RunRt) ->
                 rt,
             ) {
                 FallbackEnd::Stopped(kind) => {
-                    let tail = stop_cleanup(s, ctx.auto, ctx.root, sub_started);
+                    let tail = stop_cleanup(&work_dir, sub_started);
                     match kind {
                         StopKind::Escape => {
                             st2.done(Some(&format!("subtitles - stopped by escape{tail}")));
@@ -1235,7 +1252,7 @@ pub fn do_download(s: &Obj, url: &str, ctx: &mut DownloadCtx, rt: &mut RunRt) ->
                 }
                 FallbackEnd::Abort(shape) => {
                     st2.done(None);
-                    return shape_abort(shape, s, ctx.auto, ctx.root);
+                    return shape_abort(shape, Some(&work_dir));
                 }
                 FallbackEnd::Done {
                     rc,
@@ -1251,7 +1268,7 @@ pub fn do_download(s: &Obj, url: &str, ctx: &mut DownloadCtx, rt: &mut RunRt) ->
             }
         }
         if rc2 == -1 {
-            let tail = stop_cleanup(s, ctx.auto, ctx.root, sub_started);
+            let tail = stop_cleanup(&work_dir, sub_started);
             st2.done(Some(&format!("subtitles - cancelled{tail}")));
             return -1;
         }
@@ -1303,14 +1320,14 @@ pub fn do_download(s: &Obj, url: &str, ctx: &mut DownloadCtx, rt: &mut RunRt) ->
     st.start();
     let (rc, stopped, err, _codes) = run_download(&binary, &opts, Some(&st), ctx.use_color, rt);
     if stopped {
-        let tail = stop_cleanup(s, ctx.auto, ctx.root, started);
+        let tail = stop_cleanup(&work_dir, started);
         st.done(Some(&format!("downloading - stopped by escape{tail}")));
         return 130;
     }
     if rc != 0 {
         let sentence = fail_sentence(rc, &err);
         st.done(Some(&sentence));
-        drop_temp_dir_force(s, ctx.auto, ctx.root);
+        drop_work_dir(&work_dir);
         return rc as i32;
     }
 
@@ -1322,7 +1339,7 @@ pub fn do_download(s: &Obj, url: &str, ctx: &mut DownloadCtx, rt: &mut RunRt) ->
     if config::get(s, "info_field").is_some_and(config::py_truthy) {
         rename_fresh_descriptions(&outdir, &desc_before);
     }
-    drop_temp_dir_force(s, ctx.auto, ctx.root);
+    drop_work_dir(&work_dir);
     0
 }
 
@@ -1515,7 +1532,12 @@ pub fn do_summary_core(
     };
     let outdir = match resolve::resolve_outdir(s, ctx.auto, ctx.root) {
         Ok(dir) => dir,
-        Err(shape) => return shape_abort(shape, s, ctx.auto, ctx.root),
+        Err(shape) => return shape_abort(shape, None),
+    };
+    // FR-11: this run's own work folder; cleanup removes only this path
+    let work_dir = match run_work_dir(s, ctx.auto, ctx.root) {
+        Ok(dir) => dir,
+        Err(shape) => return shape_abort(shape, None),
     };
 
     let langs_text = match config::get(s, "subtitle_langs") {
@@ -1536,13 +1558,14 @@ pub fn do_summary_core(
         ffdir.as_deref(),
         ctx.root,
         ctx.auto,
+        &work_dir,
         true,
         &mut has_node,
     ) {
         Ok(opts) => opts,
         Err(shape) => {
             st.done(None);
-            return shape_abort(shape, s, ctx.auto, ctx.root);
+            return shape_abort(shape, Some(&work_dir));
         }
     };
     let sub_started = now_secs();
@@ -1551,12 +1574,12 @@ pub fn do_summary_core(
     let (mut rc, stopped, err, codes) =
         run_download(&binary, &sub_opts, Some(&st), ctx.use_color, rt);
     if stopped {
-        let tail = stop_cleanup(s, ctx.auto, ctx.root, sub_started);
+        let tail = stop_cleanup(&work_dir, sub_started);
         st.done(Some(&format!("summary - stopped by escape{tail}")));
         return 130;
     }
     if rc == -1 {
-        let tail = stop_cleanup(s, ctx.auto, ctx.root, sub_started);
+        let tail = stop_cleanup(&work_dir, sub_started);
         st.done(Some(&format!("summary - cancelled{tail}")));
         return -1;
     }
@@ -1576,6 +1599,7 @@ pub fn do_summary_core(
             "summary - ",
             &langs_text,
             &outdir,
+            &work_dir,
             &sub_before,
             rc,
             err,
@@ -1583,7 +1607,7 @@ pub fn do_summary_core(
             rt,
         ) {
             FallbackEnd::Stopped(kind) => {
-                let tail = stop_cleanup(s, ctx.auto, ctx.root, sub_started);
+                let tail = stop_cleanup(&work_dir, sub_started);
                 match kind {
                     StopKind::Escape => {
                         st.done(Some(&format!("summary - stopped by escape{tail}")));
@@ -1597,7 +1621,7 @@ pub fn do_summary_core(
             }
             FallbackEnd::Abort(shape) => {
                 st.done(None);
-                return shape_abort(shape, s, ctx.auto, ctx.root);
+                return shape_abort(shape, Some(&work_dir));
             }
             FallbackEnd::Done { rc: r, .. } => {
                 rc = r;
@@ -1607,7 +1631,7 @@ pub fn do_summary_core(
     }
     if rc == -1 {
         // a cancelled pass never reaches the audio prompt (P29)
-        let tail = stop_cleanup(s, ctx.auto, ctx.root, sub_started);
+        let tail = stop_cleanup(&work_dir, sub_started);
         st.done(Some(&format!("summary - cancelled{tail}")));
         return -1;
     }
@@ -1665,11 +1689,11 @@ pub fn do_summary_core(
             let mut files = alpha_files.clone();
             files.extend(descriptions.iter().cloned());
             if !copy_summary_files(&files, copy_to, ctx) {
-                drop_temp_dir_force(s, ctx.auto, ctx.root);
+                drop_work_dir(&work_dir);
                 return 1;
             }
         }
-        drop_temp_dir_force(s, ctx.auto, ctx.root);
+        drop_work_dir(&work_dir);
         return 0;
     }
 
@@ -1695,13 +1719,13 @@ pub fn do_summary_core(
             } else if copied {
                 print_out(&ctx.sink, &format!("summary - could not copy to {copy_to}"));
             }
-            drop_temp_dir_force(s, ctx.auto, ctx.root);
+            drop_work_dir(&work_dir);
             return 1;
         }
     } else if let Some(copy_to) = &opts.copy_to {
         print_out(&ctx.sink, "summary - text stripper produced no text");
         let _ = copy_summary_files(&descriptions, copy_to, ctx);
-        drop_temp_dir_force(s, ctx.auto, ctx.root);
+        drop_work_dir(&work_dir);
         return 1;
     }
 
@@ -1715,12 +1739,12 @@ pub fn do_summary_core(
     let wants_audio = match answer {
         ReadOutcome::Line(text) => summary_wants_audio(&text),
         ReadOutcome::Escape => {
-            let tail = stop_cleanup(s, ctx.auto, ctx.root, sub_started);
+            let tail = stop_cleanup(&work_dir, sub_started);
             print_out(&ctx.sink, &format!("  summary - stopped by escape{tail}"));
             return 130;
         }
         ReadOutcome::Interrupted => {
-            let tail = stop_cleanup(s, ctx.auto, ctx.root, sub_started);
+            let tail = stop_cleanup(&work_dir, sub_started);
             print_out(&ctx.sink, &format!("  summary - cancelled{tail}"));
             return -1;
         }
@@ -1735,7 +1759,7 @@ pub fn do_summary_core(
                 "  summary - no text, audio download skipped",
             ),
         );
-        drop_temp_dir_force(s, ctx.auto, ctx.root);
+        drop_work_dir(&work_dir);
         return 1;
     }
     // an accepted audio pass takes the placeholder cue away (P32), so
@@ -1755,10 +1779,11 @@ pub fn do_summary_core(
         ffdir.as_deref(),
         ctx.root,
         ctx.auto,
+        &work_dir,
         &mut has_node,
     ) {
         Ok(opts) => opts,
-        Err(shape) => return shape_abort(shape, s, ctx.auto, ctx.root),
+        Err(shape) => return shape_abort(shape, Some(&work_dir)),
     };
     let desc_before_audio = descriptions_snapshot(&outdir);
     let started = now_secs();
@@ -1772,14 +1797,14 @@ pub fn do_summary_core(
     st.start();
     let (rc, stopped, err, _codes) = run_download(&binary, &opts, Some(&st), ctx.use_color, rt);
     if stopped {
-        let tail = stop_cleanup(s, ctx.auto, ctx.root, started);
+        let tail = stop_cleanup(&work_dir, started);
         st.done(Some(&format!("summary - stopped by escape{tail}")));
         return 130;
     }
     if rc != 0 {
         let sentence = fail_sentence(rc, &err);
         st.done(Some(&sentence));
-        drop_temp_dir_force(s, ctx.auto, ctx.root);
+        drop_work_dir(&work_dir);
         return rc as i32;
     }
     st.done(Some("summary - sound saved"));
@@ -1794,7 +1819,7 @@ pub fn do_summary_core(
             ),
         );
     }
-    drop_temp_dir_force(s, ctx.auto, ctx.root);
+    drop_work_dir(&work_dir);
     0
 }
 
@@ -2014,7 +2039,7 @@ fn convertok_name_matches(name: &str, title: &str) -> bool {
 pub fn do_convertok_list(inputs: &[String], s: &Obj, ctx: &mut DownloadCtx) -> i32 {
     let outdir = match resolve::resolve_outdir(s, ctx.auto, ctx.root) {
         Ok(dir) => dir,
-        Err(shape) => return shape_abort(shape, s, ctx.auto, ctx.root),
+        Err(shape) => return shape_abort(shape, None),
     };
     let mut done: Vec<String> = Vec::new();
     let mut ok = true;
@@ -2462,39 +2487,68 @@ mod tests {
     }
 
     #[test]
-    fn drop_temp_dir_force_removes_a_work_folder_with_contents() {
-        // FR-11 amendment: every native run end removes the
-        // work folder with whatever it holds
-        let dir = scratch("forcedrop");
+    fn run_work_dir_allocates_a_distinct_folder_per_run() {
+        let dir = scratch("workdir-name");
         let out = dir.join("out");
         std::fs::create_dir_all(&out).unwrap();
-        let work = out.join(resolve::TEMP_DIR_NAME);
-        std::fs::create_dir_all(&work).unwrap();
-        std::fs::write(work.join("v.mp4.part"), b"fresh partial").unwrap();
+        let out_text = out.to_string_lossy().into_owned();
         let mut s = config::defaults();
-        config::set(
-            &mut s,
-            "output_dir",
-            Value::Str(out.to_string_lossy().into_owned()),
-        );
+        config::set(&mut s, "output_dir", Value::Str(out_text));
         let root = dir.to_string_lossy().into_owned();
-        drop_temp_dir_force(&s, None, &root);
-        assert!(!work.exists(), "contents and all");
-        // a missing folder is quiet
-        drop_temp_dir_force(&s, None, &root);
+        let first = run_work_dir(&s, None, &root).unwrap();
+        let second = run_work_dir(&s, None, &root).unwrap();
+        assert_ne!(first, second, "every run gets its own folder");
+        let prefix = format!("{}-", resolve::TEMP_DIR_NAME);
+        for work in [&first, &second] {
+            let path = std::path::Path::new(work);
+            assert_eq!(
+                path.parent(),
+                Some(out.as_path()),
+                "work folder sits inside the output folder"
+            );
+            assert!(
+                path.file_name()
+                    .is_some_and(|n| n.to_string_lossy().starts_with(&prefix)),
+                "named after the work-folder prefix: {work}"
+            );
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// P30: a shape abort is a run end like every other - the work
-    /// folder and its intermediates are gone and the rc stays 1.
+    #[test]
+    fn drop_work_dir_removes_only_the_runs_own_folder() {
+        // FR-11: every native run end removes this run's work folder with
+        // whatever it holds; a sibling run's work folder is never touched.
+        let dir = scratch("dropwork");
+        let out = dir.join("out");
+        std::fs::create_dir_all(&out).unwrap();
+        let out_text = out.to_string_lossy().into_owned();
+        let mut s = config::defaults();
+        config::set(&mut s, "output_dir", Value::Str(out_text));
+        let root = dir.to_string_lossy().into_owned();
+        let work = run_work_dir(&s, None, &root).unwrap();
+        let other = run_work_dir(&s, None, &root).unwrap();
+        let work_path = std::path::Path::new(&work);
+        std::fs::create_dir_all(work_path).unwrap();
+        std::fs::write(work_path.join("v.mp4.part"), b"fresh partial").unwrap();
+        let other_path = std::path::Path::new(&other);
+        std::fs::create_dir_all(other_path).unwrap();
+        std::fs::write(other_path.join("w.mp4.part"), b"other run").unwrap();
+        drop_work_dir(&work);
+        assert!(!work_path.exists(), "contents and all");
+        assert!(other_path.join("w.mp4.part").exists(), "sibling run kept");
+        // a missing folder is quiet
+        drop_work_dir(&work);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// P30: a shape abort is a run end like every other - this run's
+    /// work folder and its intermediates are gone and the rc stays 1.
     #[test]
     fn shape_abort_removes_the_work_folder() {
         let dir = scratch("shapeabort");
         let out = dir.join("out");
         std::fs::create_dir_all(&out).unwrap();
-        let work = out.join(resolve::TEMP_DIR_NAME);
-        std::fs::create_dir_all(&work).unwrap();
-        std::fs::write(work.join("v.mp4.part"), b"fresh partial").unwrap();
         let mut s = config::defaults();
         config::set(
             &mut s,
@@ -2502,8 +2556,158 @@ mod tests {
             Value::Str(out.to_string_lossy().into_owned()),
         );
         let root = dir.to_string_lossy().into_owned();
-        assert_eq!(shape_abort(ShapeKind::TypeError, &s, None, &root), 1);
-        assert!(!work.exists(), "no temp intermediates survive the abort");
+        let work = run_work_dir(&s, None, &root).unwrap();
+        let other = run_work_dir(&s, None, &root).unwrap();
+        let work_path = std::path::Path::new(&work);
+        std::fs::create_dir_all(work_path).unwrap();
+        std::fs::write(work_path.join("v.mp4.part"), b"fresh partial").unwrap();
+        let other_path = std::path::Path::new(&other);
+        std::fs::create_dir_all(other_path).unwrap();
+        assert_eq!(shape_abort(ShapeKind::TypeError, Some(&work)), 1);
+        assert!(
+            !work_path.exists(),
+            "no temp intermediates survive the abort"
+        );
+        assert!(other_path.is_dir(), "a sibling run's work folder stays");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn work_dir_arg(args: &[String]) -> String {
+        let mut found = String::new();
+        for pair in args.windows(2) {
+            if pair[0] == "-P"
+                && let Some(rest) = pair[1].strip_prefix("temp:")
+            {
+                found = rest.to_string();
+            }
+        }
+        found
+    }
+
+    /// The reported fault: two instances shared one output folder and one
+    /// fixed work folder, so the instance that finished first deleted the
+    /// other's fragments ("ERROR: unable to open for writing"). Each run
+    /// now owns a work folder: instance A's run end must leave instance
+    /// B's folder intact while B is still writing into it.
+    #[test]
+    fn concurrent_instances_in_one_output_folder_keep_separate_work_folders() {
+        let dir = scratch("shared-out");
+        let out = dir.join("out");
+        std::fs::create_dir_all(&out).unwrap();
+        let out_text = out.to_string_lossy().into_owned();
+
+        let (started_tx, started_rx) = std::sync::mpsc::channel::<()>();
+        let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+        let out_b = out_text.clone();
+        let b = std::thread::spawn(move || {
+            let mut world = InstallWorld::new("workdir-b", "linux");
+            let host = resolve::host_platform();
+            let yt = resolve::platform_bin_name(&host);
+            std::fs::write(resolve::py_path_join(&world.bin_dir, yt), b"x").unwrap();
+            let mut s = config::defaults();
+            config::set(&mut s, "output_dir", Value::Str(out_b));
+            config::set(&mut s, "subtitles", Value::Bool(false));
+            let mut rt = RunRt {
+                spawn: Box::new(move |_binary: &str, args: &[String]| {
+                    let temp = work_dir_arg(args);
+                    let temp_path = std::path::Path::new(&temp);
+                    std::fs::create_dir_all(temp_path).unwrap();
+                    std::fs::write(temp_path.join("b.mp4.part"), b"first fragment").unwrap();
+                    started_tx.send(()).unwrap();
+                    release_rx.recv().unwrap();
+                    // the next fragment write fails if the folder or its
+                    // state was deleted while this instance was working
+                    let ok =
+                        std::fs::write(temp_path.join("b.mp4.part-Frag2.part"), b"second fragment")
+                            .is_ok();
+                    let err = if ok {
+                        String::new()
+                    } else {
+                        "ERROR: unable to open for writing\n".to_string()
+                    };
+                    Ok(Spawned {
+                        stdout: Box::new(std::io::Cursor::new(Vec::new())),
+                        stderr: Box::new(std::io::Cursor::new(err.into_bytes())),
+                        child: Box::new(ScriptedHandle {
+                            polls: vec![Some(if ok { 0 } else { 1 })].into(),
+                        }),
+                    })
+                }),
+                watch: Box::new(|| {
+                    Box::new(ScriptedWatch {
+                        hits: Vec::new().into(),
+                    })
+                }),
+                kill: Box::new(|_| {}),
+                interrupted: Box::new(|| false),
+                sleep_frame: Box::new(|| {}),
+                interrupt_scope: None,
+            };
+            let sink = world.sink();
+            with_ctx!(&mut world, sink, |ctx| {
+                do_download(&s, "https://x/b", &mut ctx, &mut rt)
+            })
+        });
+
+        // B is inside its download, its part file is in B's work folder
+        started_rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("instance B started");
+
+        // instance A runs to completion in the same output folder
+        let mut world_a = InstallWorld::new("workdir-a", "linux");
+        let host = resolve::host_platform();
+        let yt = resolve::platform_bin_name(&host);
+        std::fs::write(resolve::py_path_join(&world_a.bin_dir, yt), b"x").unwrap();
+        let mut s_a = config::defaults();
+        config::set(&mut s_a, "output_dir", Value::Str(out_text));
+        config::set(&mut s_a, "subtitles", Value::Bool(false));
+        let mut rt_a = RunRt {
+            spawn: Box::new(|_binary: &str, args: &[String]| {
+                let temp = work_dir_arg(args);
+                let path = std::path::Path::new(&temp);
+                std::fs::create_dir_all(path).unwrap();
+                std::fs::write(path.join("a.mp4.part"), b"a partial").unwrap();
+                Ok(Spawned {
+                    stdout: Box::new(std::io::Cursor::new(Vec::new())),
+                    stderr: Box::new(std::io::Cursor::new(Vec::new())),
+                    child: Box::new(ScriptedHandle {
+                        polls: vec![Some(0)].into(),
+                    }),
+                })
+            }),
+            watch: Box::new(|| {
+                Box::new(ScriptedWatch {
+                    hits: Vec::new().into(),
+                })
+            }),
+            kill: Box::new(|_| {}),
+            interrupted: Box::new(|| false),
+            sleep_frame: Box::new(|| {}),
+            interrupt_scope: None,
+        };
+        let sink_a = world_a.sink();
+        let rc_a = with_ctx!(&mut world_a, sink_a, |ctx| {
+            do_download(&s_a, "https://x/a", &mut ctx, &mut rt_a)
+        });
+        assert_eq!(rc_a, 0);
+
+        // A's run end is done; B resumes and finishes
+        release_tx.send(()).unwrap();
+        let rc_b = b.join().expect("instance B thread");
+        assert_eq!(rc_b, 0, "B's download must survive A's run end");
+
+        // neither run's work folder survives
+        let leftovers: Vec<String> = std::fs::read_dir(&out)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|name| name.starts_with(resolve::TEMP_DIR_NAME))
+            .collect();
+        assert!(
+            leftovers.is_empty(),
+            "work folders left behind: {leftovers:?}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

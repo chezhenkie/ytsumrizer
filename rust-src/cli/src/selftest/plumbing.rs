@@ -385,7 +385,11 @@ pub(super) fn argv_of(
     auto: Option<&str>,
 ) -> Vec<String> {
     let mut has_node = || false;
-    match args::build_args(s, url, ffdir, root, auto, &mut has_node) {
+    // the work path is a fixed synthetic path under the resolved outdir;
+    // per-run naming is pinned by the exec work-folder checks
+    let outdir = resolve::resolve_outdir(s, auto, root).unwrap_or_default();
+    let work = resolve::py_path_join(&outdir, resolve::TEMP_DIR_NAME);
+    match args::build_args(s, url, ffdir, root, auto, &work, &mut has_node) {
         Ok(argv) => argv,
         Err(kind) => {
             c.check("build_args shape error", false, &format!("{kind:?}"));

@@ -26,7 +26,7 @@
 //!
 //! It answers `--version`/`-version` like yt-dlp (rc 0, the pinned
 //! string), reads `-P home:` out of its own argv exactly like the real
-//! yt-dlp would, keeps intermediates in `<outdir>/.ytsumrizer-tmp`, and its
+//! yt-dlp would, keeps intermediates in its `-P temp:` folder, and its
 //! stdout shapes are the ones the wrapper scrapes ([download] lines,
 //! `Writing video subtitles to:`). `-U` is the self-update the updaters
 //! run: it prints yt-dlp's own wording, answers rc 0, and from then on
@@ -126,7 +126,7 @@ fn main() -> ExitCode {
         .ok()
         .and_then(|v| v.parse::<u64>().ok())
         .unwrap_or(DEFAULT_SIZE);
-    let tmp = outdir.join(".ytsumrizer-tmp");
+    let tmp = temp_dir_from_args(&args).unwrap_or_else(|| outdir.join(".ytsumrizer-tmp"));
     let base = Path::new(&name)
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
@@ -238,6 +238,21 @@ fn outdir_from_args(args: &[String]) -> Option<PathBuf> {
         if arg == "-P"
             && let Some(value) = it.next()
             && let Some(rest) = value.strip_prefix("home:")
+        {
+            return Some(PathBuf::from(rest));
+        }
+    }
+    None
+}
+
+/// `-P temp:<dir>` out of the argv, like yt-dlp's temp path; absent, the
+/// old fixed leaf under the home folder stands.
+fn temp_dir_from_args(args: &[String]) -> Option<PathBuf> {
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        if arg == "-P"
+            && let Some(value) = it.next()
+            && let Some(rest) = value.strip_prefix("temp:")
         {
             return Some(PathBuf::from(rest));
         }

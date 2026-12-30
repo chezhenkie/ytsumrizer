@@ -233,10 +233,16 @@ fn with_ext(template: &str) -> String {
 
 /// `output_args(s)`: the shared `-o`/`-P` set for the video and subtitle
 /// passes. The `home` entry is skipped when the template is absolute; the
-/// `temp` entry always points at the work folder, so the escape cleanup can
-/// remove the part files. `auto` is the `auto_outdir()` answer for the
-/// caller (memoized in the real glue).
-pub fn output_args(s: &Obj, root: &str, auto: Option<&str>) -> Result<Vec<String>, ShapeKind> {
+/// `temp` entry always points at this run's own work folder (`work_dir`,
+/// built by `exec::run_work_dir`), so the escape cleanup removes this run's
+/// part files and no other run's. `auto` is the `auto_outdir()` answer for
+/// the caller (memoized in the real glue).
+pub fn output_args(
+    s: &Obj,
+    root: &str,
+    auto: Option<&str>,
+    work_dir: &str,
+) -> Result<Vec<String>, ShapeKind> {
     let template = match config::get(s, "filename_template") {
         Some(v) if config::py_truthy(v) => match v {
             Value::Str(t) => t.clone(),
@@ -256,9 +262,8 @@ pub fn output_args(s: &Obj, root: &str, auto: Option<&str>) -> Result<Vec<String
         opts.push("-P".to_string());
         opts.push(format!("home:{outdir}"));
     }
-    let temp = resolve::py_path_join(&outdir, resolve::TEMP_DIR_NAME);
     opts.push("-P".to_string());
-    opts.push(format!("temp:{temp}"));
+    opts.push(format!("temp:{work_dir}"));
     Ok(opts)
 }
 
@@ -306,7 +311,8 @@ pub(crate) fn playlist_max_items(s: &Obj) -> Result<i64, ShapeKind> {
 }
 
 /// `build_args(s, url, ffdir)`: the video-run argv (binary first, url
-/// last). `ffdir` is explicit: `Some(dir)` or `None` for "no ffmpeg",
+/// last). `work_dir` is this run's own work folder, passed to `output_args`.
+/// `ffdir` is explicit: `Some(dir)` or `None` for "no ffmpeg",
 /// which forces the single-file / no-convert branches. Subtitles are NOT
 /// part of this run - `build_sub_args` builds the pass that runs first.
 /// `has_node` is the `js_runtime_args` lookup, injected lazily because
@@ -318,9 +324,10 @@ pub fn build_args(
     ffdir: Option<&str>,
     root: &str,
     auto: Option<&str>,
+    work_dir: &str,
     has_node: &mut dyn FnMut() -> bool,
 ) -> Result<Vec<String>, ShapeKind> {
-    let mut opts = output_args(s, root, auto)?;
+    let mut opts = output_args(s, root, auto, work_dir)?;
     opts.push("--retries".to_string());
     opts.push("5".to_string());
     opts.extend(js_runtime_args(has_node()));
@@ -400,16 +407,18 @@ pub fn build_args(
 /// which saves the info field beside the text whatever the stored
 /// setting says. The `has_node` lookup is injected lazily like in
 /// `build_args` (python queries PATH at the very end of this function).
+#[allow(clippy::too_many_arguments)]
 pub fn build_sub_args(
     s: &Obj,
     url: &str,
     ffdir: Option<&str>,
     root: &str,
     auto: Option<&str>,
+    work_dir: &str,
     description: bool,
     has_node: &mut dyn FnMut() -> bool,
 ) -> Result<Vec<String>, ShapeKind> {
-    let mut opts = output_args(s, root, auto)?;
+    let mut opts = output_args(s, root, auto, work_dir)?;
     // `sub_lang_patterns(s["subtitle_langs"])`: missing key is python's
     // KeyError; the value goes through `str(langs or "")` first
     let langs = match config::get(s, "subtitle_langs") {
@@ -572,7 +581,8 @@ mod tests {
     fn output_args_default_and_absolute_templates() {
         let s = settings(&[("output_dir", Value::Str("rel".into()))]);
         let outdir = resolve::py_path_join("root", "rel");
-        let argv = output_args(&s, "root", None).unwrap();
+        let work = resolve::py_path_join(&outdir, ".ytsumrizer-tmp-42-0");
+        let argv = output_args(&s, "root", None, &work).unwrap();
         assert_eq!(
             argv,
             strings(&[
@@ -581,10 +591,7 @@ mod tests {
                 "-P",
                 &format!("home:{outdir}"),
                 "-P",
-                &format!(
-                    "temp:{}",
-                    resolve::py_path_join(&outdir, resolve::TEMP_DIR_NAME)
-                ),
+                &format!("temp:{work}"),
             ])
         );
 
@@ -592,67 +599,65 @@ mod tests {
         // \x counts too
         let s = settings(&[("filename_template", Value::Str("/abs/%(title)s".into()))]);
         let outdir = resolve::resolve_outdir(&s, None, "root").unwrap();
+        let work = resolve::py_path_join(&outdir, ".ytsumrizer-tmp-42-0");
         assert_eq!(
-            output_args(&s, "root", None).unwrap(),
+            output_args(&s, "root", None, &work).unwrap(),
             strings(&[
                 "-o",
                 "/abs/%(title)s.%(ext)s",
                 "-P",
-                &format!(
-                    "temp:{}",
-                    resolve::py_path_join(&outdir, resolve::TEMP_DIR_NAME)
-                ),
+                &format!("temp:{work}"),
             ])
         );
         let s = settings(&[("filename_template", Value::Str("C:\\tpl".into()))]);
-        let argv = output_args(&s, "root", None).unwrap();
+        let argv = output_args(&s, "root", None, &work).unwrap();
         assert_eq!(argv.len(), 4);
         assert_eq!(argv[0], "-o");
         assert_eq!(argv[2], "-P");
-        assert!(argv[3].starts_with("temp:"));
+        assert_eq!(argv[3], format!("temp:{work}"));
 
         // falsy template uses the shipped default
         let s = settings(&[("filename_template", Value::Null)]);
         assert_eq!(
-            output_args(&s, "root", None).unwrap()[1],
+            output_args(&s, "root", None, &work).unwrap()[1],
             "%(title)s.%(ext)s"
         );
 
         // truthy non-string template is ABS_RE.match's TypeError
         let s = settings(&[("filename_template", Value::Int(5))]);
-        assert_eq!(output_args(&s, "root", None), Err(ShapeKind::TypeError));
+        assert_eq!(
+            output_args(&s, "root", None, &work),
+            Err(ShapeKind::TypeError)
+        );
 
         // truthy non-string output_dir is resolve_outdir's AttributeError
         let s = settings(&[("output_dir", Value::Int(5))]);
         assert_eq!(
-            output_args(&s, "root", None),
+            output_args(&s, "root", None, &work),
             Err(ShapeKind::AttributeError)
         );
 
         // auto answer fills an empty output_dir (relative joins the root)
         let s = settings(&[]);
-        let argv = output_args(&s, "root", Some("auto")).unwrap();
         let outdir = resolve::py_path_join("root", "auto");
+        let work = resolve::py_path_join(&outdir, ".ytsumrizer-tmp-42-0");
+        let argv = output_args(&s, "root", Some("auto"), &work).unwrap();
         assert_eq!(argv[3], format!("home:{outdir}"));
-        assert_eq!(
-            argv[5],
-            format!(
-                "temp:{}",
-                resolve::py_path_join(&outdir, resolve::TEMP_DIR_NAME)
-            )
-        );
+        assert_eq!(argv[5], format!("temp:{work}"));
     }
 
     #[test]
     fn build_args_branch_tree() {
         let base = settings(&[("output_dir", Value::Str("out".into()))]);
-        let head = output_args(&base, "root", None).unwrap();
+        let outdir = resolve::resolve_outdir(&base, None, "root").unwrap();
+        let work = resolve::py_path_join(&outdir, ".ytsumrizer-tmp-42-0");
+        let head = output_args(&base, "root", None, &work).unwrap();
         let tail = strings(&["--newline", "u"]);
 
         // video + ffmpeg: merge flag from the container
         let mut s = base.clone();
         config::set(&mut s, "video_container", Value::Str("mkv".into()));
-        let argv = build_args(&s, "u", Some("/ff"), "root", None, &mut || false).unwrap();
+        let argv = build_args(&s, "u", Some("/ff"), "root", None, &work, &mut || false).unwrap();
         let mut expect = head.clone();
         expect.extend(strings(&[
             "--retries",
@@ -672,19 +677,19 @@ mod tests {
         let mut s = base.clone();
         config::set(&mut s, "video_container", Value::Str("best".into()));
         config::set(&mut s, "video_resolution", Value::Str("best".into()));
-        let argv = build_args(&s, "u", Some("/ff"), "root", None, &mut || false).unwrap();
+        let argv = build_args(&s, "u", Some("/ff"), "root", None, &work, &mut || false).unwrap();
         assert!(argv.contains(&"bv*+ba/b".to_string()));
         assert!(!argv.contains(&"--merge-output-format".to_string()));
 
         // video without ffmpeg is a single best file
-        let argv = build_args(&base, "u", None, "root", None, &mut || false).unwrap();
+        let argv = build_args(&base, "u", None, "root", None, &work, &mut || false).unwrap();
         assert!(argv.contains(&"b".to_string()));
         assert!(!argv.contains(&"bv*[height<=1080]+ba/b".to_string()));
 
         // video no audio keeps its selector with and without ffmpeg
         let mut s = base.clone();
         config::set(&mut s, "run_mode", Value::Str("video no audio".into()));
-        let argv = build_args(&s, "u", None, "root", None, &mut || false).unwrap();
+        let argv = build_args(&s, "u", None, "root", None, &work, &mut || false).unwrap();
         assert!(argv.contains(&"bv*[height<=1080]".to_string()));
         assert!(!argv.contains(&"--merge-output-format".to_string()));
 
@@ -692,16 +697,16 @@ mod tests {
         let mut s = base.clone();
         config::set(&mut s, "run_mode", Value::Str("audio only".into()));
         config::set(&mut s, "audio_quality", Value::Int(7));
-        let argv = build_args(&s, "u", Some("/ff"), "root", None, &mut || false).unwrap();
+        let argv = build_args(&s, "u", Some("/ff"), "root", None, &work, &mut || false).unwrap();
         assert!(argv.contains(&"bestaudio/best".to_string()));
         assert!(argv.contains(&"--audio-format".to_string()));
         assert!(argv.contains(&"7".to_string()));
-        let argv = build_args(&s, "u", None, "root", None, &mut || false).unwrap();
+        let argv = build_args(&s, "u", None, "root", None, &work, &mut || false).unwrap();
         assert!(argv.contains(&"bestaudio".to_string()));
         assert!(!argv.contains(&"-x".to_string()));
 
         // node on PATH adds the flag pair after --retries 5
-        let argv = build_args(&base, "u", None, "root", None, &mut || true).unwrap();
+        let argv = build_args(&base, "u", None, "root", None, &work, &mut || true).unwrap();
         let at = argv.iter().position(|a| a == "--js-runtimes").unwrap();
         assert_eq!(argv[at + 1], "node");
         assert_eq!(argv[at - 2], "--retries");
@@ -710,26 +715,26 @@ mod tests {
         let mut s = base.clone();
         config::set(&mut s, "playlist", Value::Bool(true));
         config::set(&mut s, "playlist_max_items", Value::Int(5));
-        let argv = build_args(&s, "u", None, "root", None, &mut || false).unwrap();
+        let argv = build_args(&s, "u", None, "root", None, &work, &mut || false).unwrap();
         assert!(argv.contains(&"1-5".to_string()));
         assert!(!argv.contains(&"--no-playlist".to_string()));
         config::set(&mut s, "playlist_max_items", Value::Int(0));
-        let argv = build_args(&s, "u", None, "root", None, &mut || false).unwrap();
+        let argv = build_args(&s, "u", None, "root", None, &work, &mut || false).unwrap();
         assert!(!argv.contains(&"--playlist-items".to_string()));
         assert!(!argv.contains(&"--no-playlist".to_string()));
         config::set(&mut s, "playlist_max_items", Value::Str("3".into()));
-        let argv = build_args(&s, "u", None, "root", None, &mut || false).unwrap();
+        let argv = build_args(&s, "u", None, "root", None, &work, &mut || false).unwrap();
         assert!(argv.contains(&"1-3".to_string()));
         config::set(&mut s, "playlist_max_items", Value::Str("abc".into()));
         assert_eq!(
-            build_args(&s, "u", None, "root", None, &mut || false),
+            build_args(&s, "u", None, "root", None, &work, &mut || false),
             Err(ShapeKind::ValueError)
         );
 
         // playlist off is --no-playlist (absent and falsy alike)
         let mut s = base.clone();
         config::set(&mut s, "playlist", Value::Null);
-        let argv = build_args(&s, "u", None, "root", None, &mut || false).unwrap();
+        let argv = build_args(&s, "u", None, "root", None, &work, &mut || false).unwrap();
         assert!(argv.contains(&"--no-playlist".to_string()));
     }
 
@@ -739,12 +744,14 @@ mod tests {
     #[test]
     fn build_args_info_field_flag() {
         let base = settings(&[("output_dir", Value::Str("out".into()))]);
-        let argv = build_args(&base, "u", None, "root", None, &mut || false).unwrap();
+        let outdir = resolve::resolve_outdir(&base, None, "root").unwrap();
+        let work = resolve::py_path_join(&outdir, ".ytsumrizer-tmp-42-0");
+        let argv = build_args(&base, "u", None, "root", None, &work, &mut || false).unwrap();
         assert!(!argv.contains(&"--write-description".to_string()));
 
         let mut s = base.clone();
         config::set(&mut s, "info_field", Value::Bool(true));
-        let argv = build_args(&s, "u", None, "root", None, &mut || false).unwrap();
+        let argv = build_args(&s, "u", None, "root", None, &work, &mut || false).unwrap();
         let at = argv
             .iter()
             .position(|a| a == "--write-description")
@@ -753,17 +760,28 @@ mod tests {
         assert_eq!(argv[at + 2], "u");
 
         config::set(&mut s, "info_field", Value::Null);
-        let argv = build_args(&s, "u", None, "root", None, &mut || false).unwrap();
+        let argv = build_args(&s, "u", None, "root", None, &work, &mut || false).unwrap();
         assert!(!argv.contains(&"--write-description".to_string()));
     }
 
     #[test]
     fn build_sub_args_tree() {
         let base = settings(&[("output_dir", Value::Str("out".into()))]);
-        let head = output_args(&base, "root", None).unwrap();
+        let outdir = resolve::resolve_outdir(&base, None, "root").unwrap();
+        let work = resolve::py_path_join(&outdir, ".ytsumrizer-tmp-42-0");
+        let head = output_args(&base, "root", None, &work).unwrap();
 
-        let argv =
-            build_sub_args(&base, "u", Some("/ff"), "root", None, false, &mut || false).unwrap();
+        let argv = build_sub_args(
+            &base,
+            "u",
+            Some("/ff"),
+            "root",
+            None,
+            &work,
+            false,
+            &mut || false,
+        )
+        .unwrap();
         let mut expect = head.clone();
         expect.extend(strings(&[
             "--skip-download",
@@ -782,34 +800,47 @@ mod tests {
         assert_eq!(argv, expect);
 
         // no ffmpeg: vtt in place, no location flag
-        let argv = build_sub_args(&base, "u", None, "root", None, false, &mut || false).unwrap();
+        let argv =
+            build_sub_args(&base, "u", None, "root", None, &work, false, &mut || false).unwrap();
         let at = argv.iter().position(|a| a == "--convert-subs").unwrap();
         assert_eq!(argv[at + 1], "vtt");
         assert!(!argv.contains(&"--ffmpeg-location".to_string()));
 
         // node flag lands after the ffmpeg location, before the url
-        let argv =
-            build_sub_args(&base, "u", Some("/ff"), "root", None, false, &mut || true).unwrap();
+        let argv = build_sub_args(
+            &base,
+            "u",
+            Some("/ff"),
+            "root",
+            None,
+            &work,
+            false,
+            &mut || true,
+        )
+        .unwrap();
         assert_eq!(argv[argv.len() - 3], "--js-runtimes");
         assert_eq!(argv[argv.len() - 1], "u");
 
         // lang values render through str() first
         let mut s = base.clone();
         config::set(&mut s, "subtitle_langs", Value::Int(5));
-        let argv = build_sub_args(&s, "u", None, "root", None, false, &mut || false).unwrap();
+        let argv =
+            build_sub_args(&s, "u", None, "root", None, &work, false, &mut || false).unwrap();
         assert!(argv.contains(&"(?-i:5(?:-[A-Z]{2})?)$".to_string()));
         config::set(
             &mut s,
             "subtitle_langs",
             Value::Arr(vec![Value::Str("en".into())]),
         );
-        let argv = build_sub_args(&s, "u", None, "root", None, false, &mut || false).unwrap();
+        let argv =
+            build_sub_args(&s, "u", None, "root", None, &work, false, &mut || false).unwrap();
         // the repr carries "[", which is a wildcard pass-through: no suffix
         assert!(argv.contains(&"['en']".to_string()));
 
         // empty list is falsy: the default pattern returns
         config::set(&mut s, "subtitle_langs", Value::Arr(vec![]));
-        let argv = build_sub_args(&s, "u", None, "root", None, false, &mut || false).unwrap();
+        let argv =
+            build_sub_args(&s, "u", None, "root", None, &work, false, &mut || false).unwrap();
         assert!(argv.contains(&"(?-i:en(?:-[A-Z]{2})?)$".to_string()));
     }
 
@@ -818,7 +849,10 @@ mod tests {
     #[test]
     fn sub_args_flag_the_summary_info_field() {
         let base = settings(&[]);
-        let argv = build_sub_args(&base, "u", None, "root", None, true, &mut || false).unwrap();
+        let outdir = resolve::resolve_outdir(&base, None, "root").unwrap();
+        let work = resolve::py_path_join(&outdir, ".ytsumrizer-tmp-42-0");
+        let argv =
+            build_sub_args(&base, "u", None, "root", None, &work, true, &mut || false).unwrap();
         assert_eq!(
             argv.iter().filter(|a| *a == "--write-description").count(),
             1
@@ -829,7 +863,8 @@ mod tests {
             .unwrap();
         assert_eq!(argv[at + 1], "--newline");
         assert_eq!(argv[argv.len() - 1], "u");
-        let argv = build_sub_args(&base, "u", None, "root", None, false, &mut || false).unwrap();
+        let argv =
+            build_sub_args(&base, "u", None, "root", None, &work, false, &mut || false).unwrap();
         assert!(!argv.contains(&"--write-description".to_string()));
     }
 }

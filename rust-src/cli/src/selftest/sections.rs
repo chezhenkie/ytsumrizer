@@ -481,7 +481,11 @@ pub(super) fn sub_argv_of(
     auto: Option<&str>,
 ) -> Vec<String> {
     let mut has_node = || false;
-    match args::build_sub_args(s, url, ffdir, root, auto, false, &mut has_node) {
+    // the work path is a fixed synthetic path under the resolved outdir;
+    // per-run naming is pinned by the exec work-folder checks
+    let outdir = resolve::resolve_outdir(s, auto, root).unwrap_or_default();
+    let work = resolve::py_path_join(&outdir, resolve::TEMP_DIR_NAME);
+    match args::build_sub_args(s, url, ffdir, root, auto, &work, false, &mut has_node) {
         Ok(argv) => argv,
         Err(kind) => {
             c.check("build_sub_args shape error", false, &format!("{kind:?}"));
@@ -583,9 +587,7 @@ pub(super) fn section_args2(c: &mut Checker<'_>, root: &str, auto: Option<&str>)
             }
         }
     }
-    let temp_flag = exec::temp_dir(&tmp, auto, root)
-        .map(|temp| hits == 2 && second_p.as_deref() == Some(format!("temp:{temp}").as_str()))
-        .unwrap_or(false);
+    let temp_flag = hits == 2 && second_p.as_deref() == Some(temp.as_str());
     c.check(
         "relative template carries the temp work folder",
         temp_flag,
@@ -656,12 +658,18 @@ pub(super) fn section_args2(c: &mut Checker<'_>, root: &str, auto: Option<&str>)
         &got_list(&a),
     );
 
-    let fixed_temp = exec::temp_dir(&fixed, auto, root).unwrap_or_default();
-    let stacked = resolve::py_path_join(&saved, resolve::TEMP_DIR_NAME);
+    let perm = exec::run_work_dir(&fixed, auto, root).unwrap_or_default();
+    let perm_leaf = std::path::Path::new(&perm)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let inside = std::path::Path::new(&perm).parent() == Some(std::path::Path::new(&saved));
     c.check(
-        "temp_dir sits inside the output folder",
-        fixed_temp == stacked && resolve::TEMP_DIR_NAME == ".ytsumrizer-tmp",
-        &got_strs(&[&fixed_temp, &stacked]),
+        "run_work_dir sits inside the output folder",
+        inside
+            && perm_leaf.starts_with(&format!("{}-", resolve::TEMP_DIR_NAME))
+            && resolve::TEMP_DIR_NAME == ".ytsumrizer-tmp",
+        &got_strs(&[&perm, &saved]),
     );
 }
 
@@ -735,30 +743,28 @@ pub(super) fn section_partials(c: &mut Checker<'_>) {
 
     let mut ws = config::defaults();
     config::set(&mut ws, "output_dir", Value::Str(wt.clone()));
-    let work = resolve::py_path_join(&wt, resolve::TEMP_DIR_NAME);
-    let _ = std::fs::create_dir(&work);
-    exec::drop_temp_dir(&ws, None, wt.clone().as_str());
+    let work = exec::run_work_dir(&ws, None, wt.as_str()).unwrap_or_default();
+    let other = exec::run_work_dir(&ws, None, wt.as_str()).unwrap_or_default();
+    let _ = std::fs::create_dir_all(&work);
+    write_bytes(c, &resolve::py_path_join(&work, "v.mp4.part"), b"x");
+    let _ = std::fs::create_dir_all(&other);
+    write_bytes(c, &resolve::py_path_join(&other, "keep.ytdl"), b"x");
+    exec::drop_work_dir(&work);
     c.check(
-        "drop_temp_dir removes an empty work folder",
+        "drop_work_dir removes this run's work folder with contents",
         !std::path::Path::new(&work).exists(),
         &got_strs(&[&work]),
     );
-
-    let _ = std::fs::create_dir(&work);
-    write_bytes(c, &resolve::py_path_join(&work, "v.mp4.part"), b"x");
-    exec::drop_temp_dir(&ws, None, &wt);
     c.check(
-        "drop_temp_dir keeps a work folder with resume state",
-        std::path::Path::new(&work).is_dir(),
-        &got_strs(&[&work]),
+        "two runs get distinct work folders",
+        work != other && std::path::Path::new(&other).is_dir(),
+        &got_strs(&[&work, &other]),
     );
 
     let missing = resolve::py_path_join(&wt, "missing");
-    let mut gone = config::defaults();
-    config::set(&mut gone, "output_dir", Value::Str(missing.clone()));
-    exec::drop_temp_dir(&gone, None, &wt);
+    exec::drop_work_dir(&missing);
     c.check(
-        "drop_temp_dir tolerates a missing folder",
+        "drop_work_dir tolerates a missing folder",
         !std::path::Path::new(&missing).exists(),
         &got_strs(&[&missing]),
     );

@@ -160,7 +160,7 @@ The interactive process flow is published at [chezhenkie.github.io/ytsumrizer](h
 - yt-dlp changes as YouTube changes. A format that yt-dlp cannot extract is outside this wrapper; row 12 updates the bundled yt-dlp.
 - Subtitles are requested in the configured language. When YouTube serves another track instead, the pass tries the offered tracks and reports each try; a translated caption request can be refused with HTTP 429.
 - Merging containers and converting subtitles to srt need ffmpeg. Every Windows, Linux glibc and macOS bundle carries it.
-- The work folder is `.ytsumrizer-tmp` under the output folder. It is removed when the run ends, so a large download needs the disk space and a writable output folder.
+- The work folder is a per-run `.ytsumrizer-tmp-<pid>-<seq>` folder under the output folder. Each run removes only its own folder when it ends, so parallel runs sharing the output folder do not delete each other's partial files. A large download needs the disk space and a writable output folder.
 - The converter ships per platform in `resources/`, the static linux builds also in the musl bundles. An install whose `resources/` predates the per-platform pin reports the converter not found on Linux and macOS until the bundle is reinstalled. A Windows install from v2.16.0 carries the x64 converter, which the finder still accepts as a fallback on every platform.
 - `--update` and the tree updater do not refresh `resources/`. The converter changes only when a bundle is reinstalled.
 

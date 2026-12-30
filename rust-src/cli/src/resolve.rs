@@ -299,9 +299,11 @@ pub fn py_path_join(a: &str, b: &str) -> String {
     path_render(&parser_join(a, b))
 }
 
-/// The yt-dlp download work folder inside the output folder (python
-/// `TEMP_DIR_NAME`, resolution layer): `-P temp:` keeps every per-chunk
-/// fragment file, `.part` file, resume marker and pre-merge file there.
+/// The yt-dlp download work-folder prefix inside the output folder
+/// (python `TEMP_DIR_NAME`, resolution layer): each run's folder is
+/// `<TEMP_DIR_NAME>-<pid>-<seq>` (`exec::run_work_dir`), and `-P temp:`
+/// keeps every per-chunk fragment file, `.part` file, resume marker and
+/// pre-merge file there.
 pub const TEMP_DIR_NAME: &str = ".ytsumrizer-tmp";
 
 /// The named folder default and fallback downloads land in (FR-6): the

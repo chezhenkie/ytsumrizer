@@ -22,7 +22,7 @@ What a machine needs to run a release bundle. Installation steps are in `README.
 ## Disk
 
 - The installed bundle is larger than the archive because it carries yt-dlp's `_internal` Python tree and ffmpeg. The release notes list the archive size for each platform.
-- The output folder must have room for the files being downloaded and for the `.ytsumrizer-tmp` work folder during a run. The work folder is removed when the run ends.
+- The output folder must have room for the files being downloaded and for a run's `.ytsumrizer-tmp-<pid>-<seq>` work folder during a run. Each run removes its own work folder when it ends.
 - The program folder must be writable: `config/settings.json` is written beside the executable, and a self-update replaces the executable.
 
 ## Network
